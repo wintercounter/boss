@@ -1,12 +1,9 @@
 import { api } from '@/api/browser'
 import { cx, cv, scv, sv } from '@/cx'
 import { merge } from '@/merge'
+import { getClassNameProp } from '@/shared/framework'
 
-type BossRuntimeComponent = ((
-    props: Record<string, unknown>,
-    ref?: unknown,
-    ...restArgs: unknown[]
-) => unknown) & {
+type BossRuntimeComponent = ((props: Record<string, unknown>, ref?: unknown, ...restArgs: unknown[]) => unknown) & {
     displayName?: string
     merge?: typeof merge
     cx?: typeof cx
@@ -20,6 +17,9 @@ type BossRuntimeComponent = ((
 }
 
 const registry: Record<string, BossRuntimeComponent> = {}
+// Classic classes encode whole rule groups, so compose their authoring data
+// before hashing instead of relying on the order of opaque class names.
+const classicComposition = new WeakMap<object, { input: Record<string, unknown>; className: string }>()
 
 const getApi = () => {
     if (!api) {
@@ -55,18 +55,58 @@ function createComponent(tag: string) {
 function resolveBossOutput(input: Record<string, unknown>, tag?: string) {
     const currentApi = getApi()
     const output: Record<string, unknown> = {}
+    const forwarded = input.style && typeof input.style === 'object' ? classicComposition.get(input.style) : undefined
+    if (currentApi.strategy === 'classic' && forwarded) {
+        const classNameProp = getClassNameProp(currentApi.framework)
+        const remainingClasses = cx(input[classNameProp] as Parameters<typeof cx>[0])
+            .split(/\s+/)
+            .filter(name => name !== forwarded.className)
+            .join(' ')
+        const defaults = Object.fromEntries(Object.keys(forwarded.input).map(key => [key, input[key]]))
+        input = { ...input, ...(merge(defaults, forwarded.input) as Record<string, unknown>) }
+        input[classNameProp] = remainingClasses
+    }
+    const classicInput = currentApi.strategy === 'classic' ? { ...input } : undefined
+    if (classicInput) {
+        delete classicInput.style
+        delete classicInput[getClassNameProp(currentApi.framework)]
+    }
+    const classNameProp = getClassNameProp(currentApi.framework)
+    const forwardedClassName = input[classNameProp]
+    const forwardedStyle = input.style
+    delete input[classNameProp]
     currentApi.trigger('onBrowserObjectStart', { input, tag, output })
+    // A custom component forwards the outer Boss output through normal props.
+    // Reapply that output after resolving its inner defaults, including context
+    // variables and classname-first conflicts. No private prop reaches the DOM.
+    if (forwardedClassName !== undefined) {
+        output[classNameProp] = cx(
+            output[classNameProp] as Parameters<typeof cx>[0],
+            forwardedClassName as Parameters<typeof cx>[0],
+        )
+    }
+    if (forwardedStyle && typeof forwardedStyle === 'object' && !Array.isArray(forwardedStyle)) {
+        output.style = { ...((output.style as Record<string, unknown>) ?? {}), ...forwardedStyle }
+    }
+    if (classicInput) {
+        for (const key of Object.keys(classicInput)) {
+            if (!(key in input)) delete classicInput[key]
+        }
+        const style = output.style && typeof output.style === 'object' ? output.style : {}
+        output.style = style
+        const className =
+            String(output[classNameProp] ?? '')
+                .split(/\s+/)
+                .find(name => name.startsWith(`${currentApi.selectorPrefix ?? ''}classic-`)) ?? ''
+        classicComposition.set(style, { input: classicInput, className })
+    }
     return output
 }
 
 function resolveStyleTag(input: Record<string, unknown>) {
     const asValue = input.as
     if (typeof asValue === 'string') return asValue
-    if (
-        asValue &&
-        typeof asValue === 'function' &&
-        typeof (asValue as BossRuntimeComponent).__bossTag === 'string'
-    ) {
+    if (asValue && typeof asValue === 'function' && typeof (asValue as BossRuntimeComponent).__bossTag === 'string') {
         return (asValue as BossRuntimeComponent).__bossTag
     }
     return 'div'
@@ -98,11 +138,10 @@ export function factory(tag?: unknown) {
                 (typeof as === 'string' ? as : asBossTag) ?? (typeof tag === 'string' ? tag : undefined) ?? 'div'
             const renderTarget = as ?? tag ?? 'div'
             const Component =
-                typeof renderTarget === 'string' ? createComponent(renderTarget) : (renderTarget as BossRuntimeComponent)
-            if (
-                typeof Component === 'function' &&
-                typeof (Component as BossRuntimeComponent).__bossTag === 'string'
-            ) {
+                typeof renderTarget === 'string'
+                    ? createComponent(renderTarget)
+                    : (renderTarget as BossRuntimeComponent)
+            if (typeof Component === 'function' && typeof (Component as BossRuntimeComponent).__bossTag === 'string') {
                 const displayName = typeof as === 'string' ? as : typeof tag === 'string' ? tag : styleTag
                 ;(Component as BossRuntimeComponent).displayName = displayName ? '$$.' + displayName : '$$'
             }

@@ -8,19 +8,6 @@ const map: { [key: string]: string } = {
     "'": "'",
 }
 
-const openingRegexp = new RegExp(
-    `[${Object.keys(map)
-        .map(k => `\\${k}`)
-        .join('')}]`,
-)
-
-const ignoredContexts: { [key: string]: boolean } = {
-    '{': true,
-    '"': true,
-    "'": true,
-    '`': true,
-}
-
 const assignmentRegexp = /^\$\$\.[A-Z]\w*\s*=\s*\$\$\.\$\s*\(/
 
 const isAssignment = (code: string, i: number) => {
@@ -34,7 +21,6 @@ export function extractCode(code: string) {
     let isInside = false
     let blockStart = -1
     let currentOpener: string = ''
-    let isIgnored = false
     let type: 'jsx' | 'assignment' | 'function' | null = null
     let assignmentStarted = false
 
@@ -43,7 +29,7 @@ export function extractCode(code: string) {
 
         if (!isInside) {
             // JSX component
-            if (current === '<' && code[i + 1] === '$' && code[i + 2] === '$') {
+            if (current === '<' && code[i + 1] === '$' && code[i + 2] === '$' && /[\s./>]/.test(code[i + 3] ?? '')) {
                 isInside = true
                 type = 'jsx'
                 blockStart = i
@@ -71,17 +57,22 @@ export function extractCode(code: string) {
         if (!isInside) continue
 
         if (type === 'jsx') {
-            const openedCurrentContext = !isIgnored && openingRegexp.test(current)
-            if (openedCurrentContext) {
+            // Track expression delimiters even inside a JSX attribute. Nested JSX may
+            // contain its own expressions; only the outer tag's > finishes this block.
+            const quote = currentOpener === '"' || currentOpener === "'" || currentOpener === '`'
+            if (quote) {
+                if (current === currentOpener && code[i - 1] !== '\\') {
+                    stack.pop()
+                    currentOpener = stack.at(-1) || ''
+                }
+            } else if (current === '"' || current === "'" || current === '`' ||
+                current === '{' || current === '[' || current === '(' ||
+                (current === '<' && stack.length === 0)) {
                 stack.push(current)
                 currentOpener = current
-                isIgnored = Boolean(ignoredContexts[current])
-            }
-
-            if (!openedCurrentContext && current === map[currentOpener]) {
+            } else if (current === map[currentOpener]) {
                 stack.pop()
                 currentOpener = stack.at(-1) || ''
-                isIgnored = false
             }
 
             if (stack.length === 0) {

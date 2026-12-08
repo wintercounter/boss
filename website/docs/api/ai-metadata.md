@@ -73,3 +73,7 @@ await api.trigger('onMetaData', {
 ## When to emit
 
 You can emit metadata from any hook. If you emit during `onBoot`, place the AI plugin earlier in the plugin list so it captures the payloads before its own `onBoot` clears prior state.
+
+
+Refreshing an existing generated LLMS section preserves literal dollar signs
+in metadata and examples, including the `$$` proxy and `$$.$(...)` marker.

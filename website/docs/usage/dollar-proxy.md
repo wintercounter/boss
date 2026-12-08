@@ -54,3 +54,12 @@ const props = $$.style({ padding: 12, hover: { color: 'purple' } })
 $$.Card = $$.$({ padding: 12, borderRadius: 12 })
 <$$.Card />
 ```
+
+
+When `as` targets a custom component, opaque component props such as
+`render={<span />}` and object-valued data pass through unchanged. Boss only
+recurses into recognized style properties and contexts. Boolean `disabled`
+passes through as a component prop; `disabled={{ opacity: 0.5 }}` remains a
+pseudo style context. Nested JSX inside attributes may contain its own JSX
+expressions, and TypeScript type arguments such as `Omit<$$FinalProps, 'color'>`
+are not treated as Boss elements during source extraction.

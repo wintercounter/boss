@@ -171,3 +171,12 @@ The `at` plugin also includes:
 <$$ dark={{ color: 'white' }} />
 <$$ light={{ color: 'black' }} />
 ```
+
+
+Nested `at` blocks preserve every enclosing condition. For example, a supports
+query inside a hover media query emits nested `@media` and `@supports` rules.
+This works in generated CSS and in the hybrid runtime's injected CSS.
+
+Generated custom properties for contextual values use identifier-safe encoded
+names. These are implementation details; regenerate the runtime and stylesheet
+together after upgrading instead of depending on their spelling.

@@ -1,6 +1,6 @@
 {
     "name": "boss-css",
-    "version": "0.0.26",
+    "version": "0.0.27",
     "description": "Polymorphic, usage-driven CSS-in-JS.",
     "bin": {
         "boss": "./dist/cli/index.cjs",
@@ -265,7 +265,8 @@
         "build:watch": "tsdown -c tsdown.config.mjs --watch",
         "dev": "npm run build:watch",
         "generate-playground-registry": "node scripts/generate-playground-registry.mjs",
-        "prepublishOnly": "npm run setup:devtools-app && npm run build && npm pack --dry-run"
+        "prepublishOnly": "npm run setup:devtools-app && npm run build && npm pack --dry-run",
+        "pub": "npm publish"
     },
     "author": "wintercounter",
     "license": "MIT",

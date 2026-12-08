@@ -104,7 +104,8 @@ const emitAllTokenVars = (api: BossServerApi) => {
         if (!prefix) return
 
         const varName = `--${api.selectorPrefix ?? ''}${prefix.replace(/\./g, '-')}`
-        api.css.addRoot(`${varName}: ${api.dictionary.toValue(value)};`)
+        // emitAllTokens belongs to the config, not the first parsed source file.
+        api.css.addRoot(`${varName}: ${api.dictionary.toValue(value, prefix.split('.')[0])};`, '<global>')
         browserResolvedPaths.add(prefix)
     }
 
@@ -452,7 +453,7 @@ export const onPropTree: Plugin<'onPropTree'> = async (api, { tree, parser }) =>
             hasTokens = true
             usedTokenGroups.add(resolvedGroupName)
 
-            api.css.addRoot(`${varName}: ${api.dictionary.toValue(baseValue)};`)
+            api.css.addRoot(`${varName}: ${api.dictionary.toValue(baseValue, name)};`)
 
             if (parser !== 'classname') {
                 browserResolvedPaths.add(tokenPath)
@@ -475,7 +476,7 @@ export const onPropTree: Plugin<'onPropTree'> = async (api, { tree, parser }) =>
             hasTokens = true
             usedTokenGroups.add(resolvedGroupName)
 
-            api.css.addRoot(`${varName}: ${api.dictionary.toValue(tokenValue)};`)
+            api.css.addRoot(`${varName}: ${api.dictionary.toValue(tokenValue, name)};`)
 
             const shouldTrackPath =
                 runtimeIncludesTokenPaths || (typeof prop.value === 'string' && !prop.value.startsWith('$$'))

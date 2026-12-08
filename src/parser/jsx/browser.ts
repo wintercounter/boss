@@ -1,8 +1,12 @@
 import isDOMProp from '@/parser/jsx/isDOMProp.js'
 import isCSSProp from '@boss-css/is-css-prop'
+import { pseudoDependencies } from '@/prop/pseudo/shared'
+import { baseAtValues, defaultBreakpoints, parseRangeKey, parseContainerContext, parseKeyframesContext } from '@/prop/at/shared'
 import { cx, type CxValue } from '@/cx'
 import { getClassNameProp } from '@/shared/framework'
 import type { Plugin } from '@/types'
+
+const atContextNames = new Set(baseAtValues.map(([name]) => name))
 
 const ignoredProps = new Set(['ref', 'children', 'dangerouslySetInnerHtml', 'key'])
 
@@ -47,8 +51,17 @@ export const onBrowserObjectStart: Plugin<'onBrowserObjectStart'> = (api, { inpu
         const isNestedContextObject = value !== null && typeof value === 'object' && !Array.isArray(value)
         const resolved = api.dictionary.resolve(prop)
         const hasDescriptor = Boolean(resolved.descriptor)
+        const isStyleContext = isNestedContextObject && (
+            prop === 'at' || prop === 'child' || pseudoDependencies.has(prop) ||
+            atContextNames.has(prop) || prop.startsWith('@') ||
+            Boolean(parseContainerContext(prop) || parseKeyframesContext(prop)) ||
+            Boolean(parseRangeKey(prop, { ...defaultBreakpoints, ...(api.breakpoints ?? {}) }, api.unit ?? 'px'))
+        )
         const isCssProp = isCSSProp(tag, prop)
-        if (ignoredProps.has(prop) || isDOMProp(tag, prop) || (!isCssProp && !hasDescriptor && !isNestedContextObject)) {
+        // Component data props are opaque, including React elements and arbitrary objects.
+        // Pseudo names such as disabled only describe styles when their value is an object.
+        const isNativePseudoValue = pseudoDependencies.has(prop) && !isNestedContextObject
+        if (ignoredProps.has(prop) || isNativePseudoValue || isDOMProp(tag, prop) || (!isCssProp && !hasDescriptor && !isStyleContext)) {
             output[prop] = value
             delete input[prop]
             continue

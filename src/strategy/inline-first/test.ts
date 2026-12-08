@@ -64,7 +64,7 @@ describe('inline-first', () => {
                     })
 
                     expect(api.css.text.trim()).toStrictEqual(
-                        `.\\[\\&\\>div\\]\\:color>div { color: var(--\\[\\&\\>div\\]-color) !important }`,
+                        `.\\[\\&\\>div\\]\\:color>div { color: var(--_x5b__x26__x3e_div_x5d_-color) !important }`,
                     )
                 })
 
@@ -287,7 +287,7 @@ describe('inline-first', () => {
 
                     expect(props).toStrictEqual({
                         className: '[&>div]:color',
-                        style: { '--\\[\\&\\>div\\]-color': 'red' },
+                        style: { '--_x5b__x26__x3e_div_x5d_-color': 'red' },
                     })
                 })
 

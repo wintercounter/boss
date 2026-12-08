@@ -5,13 +5,38 @@ import {
     type ClassValue,
     type ClassVariantCreatorFn,
     type SlotClassVariantCreatorFn,
-    type StyleVariantCreatorFn,
 } from 'css-variants'
 
 import { createBossMerge, merge, type BossMergeConfig } from '@/merge'
 
 export type CxValue = ClassValue
 export type { BossMergeConfig }
+
+/** Native Boss property maps also contain nested contexts and plugin-defined props. */
+export type BossStyleObject = Record<string, unknown>
+export type BossStyleVariantRecord = Record<string, Record<string, BossStyleObject>>
+type BossVariantKey<Key> = Key extends 'true' | 'false' ? boolean : Key
+export type BossStyleVariantProps<Variants extends BossStyleVariantRecord | undefined> =
+    Variants extends BossStyleVariantRecord
+        ? { [Axis in keyof Variants]?: BossVariantKey<keyof Variants[Axis]> }
+        : {}
+type BossCompoundVariantProps<Variants extends BossStyleVariantRecord | undefined> = {
+    [Axis in keyof BossStyleVariantProps<Variants>]?:
+        | BossStyleVariantProps<Variants>[Axis]
+        | readonly BossStyleVariantProps<Variants>[Axis][]
+}
+export type BossStyleVariantDefinition<Variants extends BossStyleVariantRecord | undefined> = {
+    base?: BossStyleObject
+    variants?: Variants
+    defaultVariants?: BossStyleVariantProps<Variants>
+    compoundVariants?: (BossCompoundVariantProps<Variants> & { style: BossStyleObject })[]
+}
+export type BossStyleVariantFn<Variants extends BossStyleVariantRecord | undefined> = (
+    props?: BossStyleVariantProps<Variants> & { style?: BossStyleObject },
+) => BossStyleObject
+export type BossStyleVariantCreatorFn = <Variants extends BossStyleVariantRecord | undefined = undefined>(
+    config: BossStyleVariantDefinition<Variants>,
+) => BossStyleVariantFn<Variants>
 
 type ClassNameResolver = (...inputs: ClassValue[]) => string
 
@@ -66,14 +91,14 @@ const resolveVariantProps = (
     return resolved
 }
 
-export const createBossSv = (): StyleVariantCreatorFn => {
+export const createBossSv = (): BossStyleVariantCreatorFn => {
     return config => {
         const { base, variants, compoundVariants, defaultVariants } = config
 
         if (!variants) {
             return props => {
                 const parts = [base, props?.style].filter(Boolean) as Record<string, unknown>[]
-                return parts.length ? (merge(...parts) as Record<string, string | number>) : {}
+                return parts.length ? (merge(...parts) as BossStyleObject) : {}
             }
         }
 
@@ -122,7 +147,7 @@ export const createBossSv = (): StyleVariantCreatorFn => {
                 parts.push(props.style as Record<string, unknown>)
             }
 
-            return parts.length ? (merge(...parts) as Record<string, string | number>) : {}
+            return parts.length ? (merge(...parts) as BossStyleObject) : {}
         }
     }
 }

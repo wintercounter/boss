@@ -99,6 +99,11 @@ const classes = card({ tone: 'primary' })
 ## Style variants (`sv`)
 
 `sv` returns style objects. Boss `merge` is used so nested styles are deep-merged.
+Its definitions accept native Boss property maps, including `hover`, `child`,
+`at`, dynamic values, tokens, and plugin-defined properties. Variant names and
+values are inferred from the definition; boolean `true`/`false` axes accept
+boolean selections. The result is a property map to spread onto Boss JSX, not a
+React `style` value when it contains Boss contexts.
 
 ```ts
 import { sv } from 'boss-css/variants'
@@ -114,6 +119,22 @@ const panel = sv({
 
 panel({ tone: 'primary', style: { padding: 16 } })
 // -> { borderRadius: 8, padding: 16, backgroundColor: "blue", color: "white" }
+```
+
+Mark native style definitions with `$$.$(...)` when they must be discovered by
+the static JSX parser:
+
+```tsx
+const button = $$.sv({
+    base: $$.$({ child: { '& svg': { width: 16 } } }),
+    variants: {
+        tone: {
+            primary: $$.$({ hover: { backgroundColor: 'primary' } }),
+        },
+    },
+})
+
+<$$.button {...button({ tone: 'primary' })}>Save</$$.button>
 ```
 
 ## Notes

@@ -137,3 +137,9 @@ See [Theming](/docs/usage/theming) for:
 - When a prop maps to multiple token groups (like `textShadow` or `backgroundImage`), Boss picks the first group that
   contains the matching key. Use explicit `$$.token.*` paths to force a specific group.
 - `String($$.token.color.brand)` (or template literals) yields `var(--color-brand)` at runtime.
+
+
+Numeric values in property-named groups retain that property's units, including
+unitless `fontWeight`, `lineHeight`, and `opacity` values. `emitAllTokens` emits
+configuration-wide variables that remain available when individual source files
+are reparsed or removed during development.

@@ -82,10 +82,10 @@ test('scv preserves shorthand and longhand tokens per slot', () => {
 
 test('sv deep merges style objects', () => {
     const box = sv({
-        base: { nested: { a: 1 } } as any,
+        base: { nested: { a: 1 } },
         variants: {
             tone: {
-                cool: { nested: { b: 2 } } as any,
+                cool: { nested: { b: 2 } },
             },
         },
         defaultVariants: {
@@ -94,4 +94,46 @@ test('sv deep merges style objects', () => {
     })
 
     expect(box()).toEqual({ nested: { a: 1, b: 2 } })
+})
+
+test('sv preserves native Boss contexts, dynamic values, and variant key types', () => {
+    const dynamicColor = () => 'primary'
+    const button = sv({
+        base: { hover: { color: dynamicColor }, child: { '& svg': { width: 16 } } },
+        variants: {
+            tone: {
+                quiet: { hover: { backgroundColor: 'muted' } },
+                loud: { color: 'primary' },
+            },
+            active: { true: { opacity: 1 }, false: { opacity: 0.5 } },
+        },
+        defaultVariants: { tone: 'quiet', active: false },
+        compoundVariants: [{ tone: ['quiet', 'loud'], active: true, style: { at: { mobile: { padding: 8 } } } }],
+    })
+
+    expect(button({ active: true, style: { child: { '& svg': { height: 20 } } } })).toEqual({
+        hover: { color: dynamicColor, backgroundColor: 'muted' },
+        child: { '& svg': { width: 16, height: 20 } },
+        opacity: 1,
+        at: { mobile: { padding: 8 } },
+    })
+
+    // @ts-expect-error Variant values remain limited to the configured keys.
+    button({ tone: 'missing' })
+    // @ts-expect-error Boolean axes accept booleans rather than arbitrary strings.
+    button({ active: 'true' })
+    // @ts-expect-error Unknown variant axes are not native style overrides.
+    button({ missing: true })
+})
+
+test('sv accepts typed marked prop maps without changing their runtime values', () => {
+    const marked: { child?: { [selector: string]: { color?: string } } } = {
+        child: { '&:focus-visible': { color: 'primary' } },
+    }
+    const panel = sv({ base: marked })
+    expect(panel()).toEqual(marked)
+    expect(panel({ style: { at: { mobile: { padding: 12 } } } })).toEqual({
+        ...marked,
+        at: { mobile: { padding: 12 } },
+    })
 })

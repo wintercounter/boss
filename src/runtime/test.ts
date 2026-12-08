@@ -239,7 +239,7 @@ describe('runtime', () => {
                 .filter(Boolean)
                 .sort()
 
-            expect(classList).toStrictEqual(['card', 'color:red'])
+            expect(classList).toStrictEqual(['card', 'color:blue'])
             expect(result.props.style).toBeUndefined()
         })
     })

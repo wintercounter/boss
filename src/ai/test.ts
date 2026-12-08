@@ -172,3 +172,19 @@ describe('ai plugin', () => {
     })
 
 })
+
+
+test('Prups: refreshing existing LLMS markers preserves literal dollars', async ({ $ }) => {
+    const baseDir = await createTempDir()
+    const api = await $.createServerApi({ baseDir, folder: '.bo$$', configDir: '.bo$$', plugins: [aiPlugin] })
+    const payload = { phase: 'run', kind: 'build', baseDir, configPath: null, runtimePath: null }
+    await api.trigger('onMetaData', { kind: 'ai', data: { section: 'custom', title: 'Custom', content: '<$$ padding={8} />; $$.$({ color: "red" })' } })
+    await api.trigger('onSession', payload)
+    const file = path.join(baseDir, '.bo$$', 'LLMS.md')
+    const first = await waitForFile(file)
+    await api.trigger('onSession', payload)
+    const second = await fs.readFile(file, 'utf8')
+    expect(second).toContain('<$$ padding={8} />; $$.$({ color: "red" })')
+    expect(second.replace(/- Generated: .+/g, '- Generated: <timestamp>')).toEqual(first.replace(/- Generated: .+/g, '- Generated: <timestamp>'))
+    await fs.rm(baseDir, { recursive: true, force: true })
+})

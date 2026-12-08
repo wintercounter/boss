@@ -350,6 +350,14 @@ export const onProp: Plugin<'onProp'> = async (api, { name, prop, contexts, pref
                 if (query && entry && !entry.query) {
                     entry.query = query
                 }
+                // Recreate every enclosing condition for each leaf. A previous sibling
+                // may already have written and cleared the CSS accumulator.
+                for (let index = 0; index < nextContexts.length; index += 1) {
+                    const context = nextContexts[index]
+                    if (context.startsWith('@') || values.has(context) || parseRangeKey(context, api.breakpoints ?? {}, api.unit ?? 'px')) {
+                        api.css.selector({ query: resolveAtQuery(api, nextContexts.slice(0, index + 1), context) })
+                    }
+                }
                 api.css.selector({
                     selector,
                     query,

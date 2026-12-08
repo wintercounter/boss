@@ -105,7 +105,7 @@ $$.tokenVars = tokenVars_1w3f7mg`)
                     expect(props).toStrictEqual({
                         className: 'at:@media_screen_and_(max-width:_100px):font-style',
                         style: {
-                            '--at-\\@media-screen-and-\\(max-width\\:-100px\\)-font-style': 'italic',
+                            '--at-_x40_media-screen-and-_x28_max-width_x3a_-100px_x29_-font-style': 'italic',
                         },
                     })
                 })

@@ -25,7 +25,9 @@ export const contextToCSSVariable = (
 }
 
 export const escapeCSSVariable = (css: string) => {
-    return css.replace(/ /g, '-').replace(/([^a-z0-9-_])/gi, '\\$1')
+    // CSSOM custom property keys must equal the identifiers parsed from source CSS.
+    // Encode punctuation instead of keeping CSS escapes literally in DOM property names.
+    return css.replace(/ /g, '-').replace(/([^a-z0-9-_])/gi, char => `_x${char.codePointAt(0)!.toString(16)}_`)
 }
 
 export const escapeClassName = (css: string) => {

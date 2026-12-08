@@ -142,7 +142,7 @@ const updateSectionBlocks = (input: string, sections: SectionMap) => {
         const block = renderSectionBlock(id, body)
         const pattern = new RegExp(`<!-- boss:ai:${id}:start -->[\\s\\S]*?<!-- boss:ai:${id}:end -->`)
         if (pattern.test(text)) {
-            text = text.replace(pattern, block)
+            text = text.replace(pattern, () => block)
         } else {
             text += `\n\n${block}`
         }

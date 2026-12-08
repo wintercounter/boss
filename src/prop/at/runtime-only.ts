@@ -104,3 +104,18 @@ export const onInit: Plugin<'onInit'> = api => {
         ...(api.breakpoints ?? {}),
     }
 }
+
+// Resolve all enclosing conditions rather than dropping the outer query when
+// an at block contains another at block.
+export const resolveAtQueries = (api: BossBrowserApi, contexts: string[]) => {
+    const queries: string[] = []
+    const values = getAtValues(api)
+    for (let index = 0; index < contexts.length; index += 1) {
+        const context = contexts[index]
+        if (context.startsWith('@') || values.has(context) || parseRangeKey(context, getAtBreakpoints(api), api.unit ?? 'px')) {
+            const query = resolveAtQuery(api, contexts.slice(0, index + 1))
+            if (query && !queries.includes(query)) queries.push(query)
+        }
+    }
+    return queries
+}

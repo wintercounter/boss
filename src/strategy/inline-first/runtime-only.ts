@@ -1,7 +1,7 @@
 import isCSSProp from '@boss-css/is-css-prop'
 import hash from '@emotion/hash'
 
-import { resolveAtQuery } from '@/prop/at/runtime-only'
+import { resolveAtQuery, resolveAtQueries } from '@/prop/at/runtime-only'
 import { buildKeyframesRule, normalizeKeyframeStep, parseKeyframesContext } from '@/prop/at/shared'
 import { createChildContext } from '@/prop/child/runtime-only'
 import { buildRuntimeSelector, resolvePropertyName } from '@/prop/css/runtime-only'
@@ -99,6 +99,7 @@ const insertRuntimeRule = (api: BossBrowserApi, className: string, contexts: str
     const property = resolvePropertyName(prop)
     const css = api.css
     if (!css) return
+    for (const condition of resolveAtQueries(api, contexts)) css.selector({ query: condition })
     css.selector({ selector, query })
     css.rule(property, value, { important: true })
     css.write()

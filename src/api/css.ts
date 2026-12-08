@@ -10,6 +10,7 @@ export class CSS extends Set {
         pseudos: string[]
         values: Set<string>
         query: string | null
+        queries: string[]
         source: string | null
     } | null = null
     source: string | null = null
@@ -98,16 +99,13 @@ ${orderedRules}`
                 pseudos: [],
                 values: new Set(),
                 query: null,
+                queries: [],
                 source: null,
             }
         }
 
         const current = this.current
-        if (query && current.query && query !== current.query) {
-            throw new Error(
-                `CSS:selector Selector already has a query. Existing: ${current.query} Incoming: ${query}`,
-            )
-        }
+        if (query && !current.queries.includes(query)) current.queries.push(query)
 
         const mergedPseudos: string[] = []
         for (const pseudo of [...current.pseudos, ...pseudos]) {
@@ -121,7 +119,7 @@ ${orderedRules}`
             source?: string | null
         } = {
             pseudos: mergedPseudos,
-            query: query || current.query,
+            query: current.queries[0] ?? null,
         }
         if (selector) {
             Object.assign(next, { selector, className: null })
@@ -150,8 +148,8 @@ ${orderedRules}`
         const selectorScope = typeof this.api.selectorScope === 'string' ? this.api.selectorScope : ''
         const scopedSelector = selectorScope ? `${selectorScope}${selector}` : selector
         let string = `${scopedSelector} { ${[...current.values].join(';')} }`
-        if (current.query) {
-            string = `${current.query} { ${string} }`
+        for (const condition of [...current.queries].reverse()) {
+            string = `${condition} { ${string} }`
         }
         if (!this.has(string)) {
             this.add(string)

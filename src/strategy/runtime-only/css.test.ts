@@ -247,3 +247,28 @@ describe('RuntimeCSS', () => {
         ])
     })
 })
+
+
+describe('Prups nested query runtime regression', () => {
+    afterEach(() => vi.unstubAllGlobals())
+
+    for (const strategy of ['inline-first', 'classname-first'] as const) {
+        test(`${strategy} preserves media and supports for every sibling declaration`, async ({ $ }) => {
+            const { document, atRules } = createDocumentStub()
+            vi.stubGlobal('document', document)
+            vi.resetModules()
+            const runtime = await import('@/strategy/runtime/runtime-only')
+            const jsx = await import('@/parser/jsx/browser')
+            const api = await $.createBrowserApi({ strategy, plugins: [jsx, $.prop.atRuntimeOnly, runtime] })
+            const output = {}
+            api.trigger('onBrowserObjectStart', {
+                input: { at: { '@media (hover: hover)': { at: { '@supports (color: color-mix(in lab, red, red))': { color: 'red', padding: 8 } } } } },
+                output,
+            })
+            expect(atRules).toHaveLength(2)
+            for (const rule of atRules) {
+                expect(rule).toContain('@media (hover: hover) { @supports (color: color-mix(in lab, red, red)) {')
+            }
+        })
+    }
+})

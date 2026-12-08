@@ -138,6 +138,7 @@ export class RuntimeCSS {
         pseudos: string[]
         values: Set<string>
         query: string | null
+        queries: string[]
     } | null = null
     root = new Set<string>()
     imports = new Set<string>()
@@ -173,15 +174,12 @@ export class RuntimeCSS {
                 pseudos: [],
                 values: new Set(),
                 query: null,
+                queries: [],
             }
         }
 
         const current = this.current
-        if (query && current.query && query !== current.query) {
-            throw new Error(
-                `RuntimeCSS:selector Selector already has a query. Existing: ${current.query} Incoming: ${query}`,
-            )
-        }
+        if (query && !current.queries.includes(query)) current.queries.push(query)
 
         const mergedPseudos: string[] = []
         for (const pseudo of [...current.pseudos, ...pseudos]) {
@@ -189,7 +187,7 @@ export class RuntimeCSS {
         }
         const next = {
             pseudos: mergedPseudos,
-            query: query || current.query,
+            query: current.queries[0] ?? null,
         }
         if (selector) {
             Object.assign(next, { selector, className: null })
@@ -224,10 +222,10 @@ export class RuntimeCSS {
         const selectorScope = typeof this.api.selectorScope === 'string' ? this.api.selectorScope : ''
         const scopedSelector = selectorScope ? `${selectorScope}${selector}` : selector
         let rule = `${scopedSelector} { ${[...current.values].join(';')} }`
-        if (current.query) {
-            rule = `${current.query} { ${rule} }`
+        for (const condition of [...current.queries].reverse()) {
+            rule = `${condition} { ${rule} }`
         }
-        const key = `${current.query ?? ''}|${scopedSelector}|${[...current.values].join(';')}`
+        const key = `${current.queries.join('|')}|${scopedSelector}|${[...current.values].join(';')}`
         insertRule(rule, key, current.query)
         this.current = null
     }
