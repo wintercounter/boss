@@ -168,3 +168,22 @@ export const parseKeyframesContext = (context: string) => {
     }
     return null
 }
+
+// Server prop trees wrap values, whereas runtime selectors contain raw
+// objects. Only properties set in this selector's keyframes need a fallback
+// that can yield to the animation.
+export function childAnimationProperties<T>(entries: Record<string, T>, unwrap: (node: T) => unknown) {
+    let properties: Set<string> | undefined
+    for (const key in entries) {
+        if (!parseKeyframesContext(key)) continue
+        const frames = unwrap(entries[key])
+        if (!frames || typeof frames !== 'object') continue
+        for (const frame of Object.values(frames)) {
+            const step = frame && unwrap(frame)
+            if (!step || typeof step !== 'object') continue
+            properties ??= new Set()
+            for (const property of Object.keys(step)) properties.add(property)
+        }
+    }
+    return properties
+}

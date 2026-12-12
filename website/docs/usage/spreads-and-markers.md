@@ -18,6 +18,12 @@ const className = $$.$('display:flex gap:12')
 
 Without `$$.$`, the compiler may treat the spread as opaque and skip optimizations.
 
+When using `compile.spread: true`, provide native bags through an explicit top-level `attrs` prop, for example
+`<$$.img {...domProps} width={160} attrs={nativeAttrs} />`. The bag may be dynamic and is emitted after generated props.
+Opaque ordinary spreads keep the existing DOM-ready prop contract: do not hide an `attrs` bag inside them. Runtime paths
+receive the merged JSX props and handle `attrs` normally. When `compile.spread` is false, opaque spreads retain the runtime.
+
+
 ## `$$.style` — generate output without `<$$>`
 
 If you need Boss output on a plain element, use `$$.style()`:

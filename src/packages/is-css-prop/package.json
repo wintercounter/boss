@@ -1,6 +1,6 @@
 {
     "name": "@boss-css/is-css-prop",
-    "version": "1.0.1",
+    "version": "1.0.3",
     "description": "",
     "type": "module",
     "main": "./index.js",
@@ -14,11 +14,18 @@
         }
     },
     "scripts": {
-        "test": "echo \"Error: no test specified\" && exit 1"
+        "build": "node generate.mjs",
+        "prepack": "npm run build",
+        "test": "node generate.mjs --check"
     },
     "author": "",
     "license": "ISC",
-    "dependencies": {
-        "@webref/css": "^6.10.2"
+    "files": [
+        "index.js",
+        "browser.js",
+        "properties.js"
+    ],
+    "devDependencies": {
+        "jsdom": "31.2.0"
     }
 }

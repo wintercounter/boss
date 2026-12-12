@@ -149,6 +149,18 @@ export function Hero() {
 }
 ```
 
+Use `attrs` for native attributes that collide with CSS names. Top-level `width` and `height` remain CSS; the image's
+intrinsic dimensions are separate:
+
+```tsx
+<$$.img src="/portrait.jpg" alt="Portrait" width={160} height={120} attrs={{ width: 640, height: 480 }} />
+```
+
+Ordinary attributes and event handlers still work directly. `attrs` wins duplicate native props and follows the selected
+tag or polymorphic `as` in generated types. With `compile.spread: true`, supply `attrs` explicitly at the top level;
+ordinary opaque spreads must already contain DOM-ready props. See [JSX usage](https://bosscss.com/docs/usage/jsx) for
+precedence and examples.
+
 ## Usage Examples
 
 ### Card

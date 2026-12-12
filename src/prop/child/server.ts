@@ -1,4 +1,5 @@
 import { dependencies as pseudoDependencies } from '@/prop/pseudo/server'
+import { childAnimationProperties } from '@/prop/at/shared'
 import type { BossProp, Plugin } from '@/types'
 
 export const name = 'child'
@@ -43,7 +44,9 @@ export const onProp: Plugin<'onProp'> = async (api, { prop, contexts, preferVari
         const pseudoChain = contexts.filter(context => pseudoDependencies.has(context))
 
         const childEntries = selectorProp.value as Record<string, BossProp>
+        const animated = childAnimationProperties(childEntries, prop => prop.value)
         for (const [name, childProp] of Object.entries(childEntries) as Array<[string, BossProp]>) {
+            if (animated?.has(name)) childProp.animated = true
             const resolved = api.dictionary.resolve(name)
             const descriptor = resolved.descriptor
             if (!descriptor) continue

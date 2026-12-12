@@ -65,6 +65,12 @@ export function extractCode(code: string) {
                     stack.pop()
                     currentOpener = stack.at(-1) || ''
                 }
+            } else if (current === '/' && stack.length > 1 && code[i + 1] === '/') {
+                while (i + 1 < code.length && !/[\r\n\u2028\u2029]/.test(code[i + 1])) i++
+            } else if (current === '/' && stack.length > 1 && code[i + 1] === '*') {
+                const end = code.indexOf('*/', i + 2)
+                if (end === -1) break
+                i = end + 1
             } else if (current === '"' || current === "'" || current === '`' ||
                 current === '{' || current === '[' || current === '(' ||
                 (current === '<' && stack.length === 0)) {

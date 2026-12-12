@@ -26,6 +26,11 @@ Apply Boss CSS props cleanly with tokens and selectors.
 
 # Guidance
 - Prefer $$ props for structured styles over raw className strings.
+- Top-level CSS collisions (width, height, color, translate) remain styles; use attrs for independent native attributes.
+- Example: <$$.img width={160} height={120} attrs={{ width: 640, height: 480 }} />.
+- attrs wins duplicate native props and replaces native style/className values after generated output; keep styles top-level.
+- attrs types follow the intrinsic/as target; opaque custom roots default to div native attrs, with BossAttrs available as a type-only root witness.
+- Custom props stay top-level. Custom components receive flattened attrs; reforward colliding native props explicitly through attrs when wrapping Boss.
 - Use token keys (for example color="primary") when tokens exist.
 - Use pseudos and @at for state and breakpoints instead of ad-hoc selectors.
 - In classname-first, pass dynamic values as functions (prop={() => value}).
@@ -257,6 +262,9 @@ Use boss-css compile correctly and understand its constraints.
 
 # Guidance
 - Compile rewrites $$ JSX into plain elements and can remove runtime imports.
+- With compile.spread: true, put native bags in explicit top-level attrs={nativeAttrs}, including dynamic bags.
+- Ordinary opaque spreads retain the DOM-ready compile-spread contract; do not hide attrs inside them.
+- Runtime paths receive merged JSX props and route attrs normally; compile.spread: false can retain the runtime for opaque spreads.
 - Compile only supports inline-first or classname-first strategies.
 - Avoid spreads if compile.spread is false; spreads can force runtime.
 - Prefer static props so compile can fully rewrite output.

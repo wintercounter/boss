@@ -11,6 +11,39 @@ type PropValue = {
 
 type PropTree = Record<string, PropValue>
 
+// Inline-first only needs the names of optional query declarations. Never
+// evaluate an arm or replace the original dynamic expression in compile mode.
+export function collectQueryShape(prop: PropValue): PropValue {
+    const ast = prop.ast as swc.Expression | undefined
+    if (ast?.type === 'ParenthesisExpression') return collectQueryShape(getValue(ast.expression))
+    if (ast?.type === 'ConditionalExpression') {
+        const left = collectQueryShape(getValue(ast.consequent)).value
+        const right = collectQueryShape(getValue(ast.alternate)).value
+        if (isTree(left) || isTree(right)) return { ...prop, value: mergeShapes(left, right) }
+    }
+    if (isTree(prop.value)) {
+        for (const [name, child] of Object.entries(prop.value)) prop.value[name] = collectQueryShape(child)
+    }
+    return prop
+}
+
+function isTree(value: BossPropValue): value is PropTree {
+    return Boolean(value && typeof value === 'object' && !Array.isArray(value))
+}
+
+function mergeShapes(left: BossPropValue, right: BossPropValue): PropTree {
+    if (!isTree(left)) return isTree(right) ? right : {}
+    if (!isTree(right)) return left
+    const merged = { ...left }
+    for (const [name, child] of Object.entries(right)) {
+        const previous = left[name]
+        merged[name] = previous && isTree(previous.value) && isTree(child.value)
+            ? { ...child, value: mergeShapes(previous.value, child.value) }
+            : child
+    }
+    return merged
+}
+
 export async function extractPropTree(code: string): Promise<PropTree> {
     const [tree] = await extractPropTrees([code])
     return tree ?? {}
@@ -125,7 +158,7 @@ const extractPropTreeFromExpression = (expression: any): PropTree => {
     // JSX
     return expression.opening.attributes.reduce((acc: PropTree, { name, value }: JSXAttribute) => {
         const propName = getAttributeName(name)
-        if (!propName) return acc
+        if (!propName || propName === 'attrs') return acc
         acc[propName] = getValue(value)
         return acc
     }, {})
@@ -135,12 +168,12 @@ const extractObjectProps = (objectExpression: { properties: any[] }): PropTree =
     return objectExpression.properties.reduce((acc: PropTree, prop: any) => {
         if (prop.type === 'KeyValueProperty') {
             const key = prop.key.type === 'Identifier' ? prop.key.value : prop.key.value
-            acc[key] = getValue(prop.value)
+            if (key !== 'attrs') acc[key] = getValue(prop.value)
             return acc
         }
 
         if (prop.type === 'Identifier') {
-            acc[prop.value] = getValue(prop)
+            if (prop.value !== 'attrs') acc[prop.value] = getValue(prop)
             return acc
         }
 
@@ -232,7 +265,17 @@ function printCode(expression: any) {
 function reconstructObject(properties: any[]): PropValue {
     let dynamic = false
 
-    const value = properties.reduce((acc: Record<string, PropValue>, { key, value }) => {
+    const value = properties.reduce((acc: Record<string, PropValue>, property) => {
+        const { key, value } = property
+        if (property.type === 'Identifier') {
+            dynamic = true
+            acc[property.value] = getValue(property)
+            return acc
+        }
+        if (!key || !value) {
+            dynamic = true
+            return acc
+        }
         switch (value.type) {
             case 'StringLiteral':
             case 'NumericLiteral':

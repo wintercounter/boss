@@ -25,17 +25,19 @@ const defaultModuleStubs: Record<string, string> = {
     form: { target?: string }
     fieldset: { disabled?: boolean }
     div: { onClick?: (event: MouseEvent) => void }
-    input: { checked?: boolean; disabled?: boolean; type?: string }
+    input: { checked?: boolean; disabled?: boolean; type?: string; size?: number; width?: number | string; height?: number | string; onChange?: (event: Event) => void; ref?: unknown }
     option: { disabled?: boolean }
     optgroup: { disabled?: boolean }
     select: { disabled?: boolean }
+    svg: { viewBox?: string; width?: number | string; height?: number | string }
+    img: { src?: string; width?: number | string; height?: number | string; color?: string }
     span: { onClick?: (event: MouseEvent) => void }
     th: { scope?: string }
     track: { default?: boolean }
     video: { muted?: boolean }
   }
 
-  export type Element = any
+  export interface Element { readonly type: unknown; readonly props: unknown }
 }
 
 export type ComponentType<P = {}> =

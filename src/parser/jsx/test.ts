@@ -122,7 +122,7 @@ $$.tokenVars = tokenVars_1w3f7mg`)
             })
 
             expect(dts).toContain('type BossElementType = BossJSX.ElementType')
-            expect(dts).toContain('type BossComponentProps<C> = C extends keyof BossIntrinsicElements')
+            expect(dts).toContain('type BossComponentProps<C> = BossResolvedRoot<C> extends keyof BossIntrinsicElements')
             expect(dts).toContain(': BossJSX.ComponentPropsWithoutRef<C>')
         })
 
@@ -220,8 +220,10 @@ $$.PreparedBox = $$.$({ display: 'flex' })
 const okDefault = <$$.PreparedBox />
 const okLink = <$$.PreparedLink as="a" href="" />
 
-// @ts-expect-error href requires as="a"
-const badLink = <$$.PreparedLink href="" />
+const inheritedLink = <$$.PreparedLink href="" />
+
+// @ts-expect-error prepared anchor attrs cannot use button-only props
+const badLink = <$$.PreparedLink attrs={{ disabled: true }} />
 
 // @ts-expect-error unknown prop
 const badBox = <$$.PreparedBox foo="bar" />

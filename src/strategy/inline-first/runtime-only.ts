@@ -2,7 +2,7 @@ import isCSSProp from '@boss-css/is-css-prop'
 import hash from '@emotion/hash'
 
 import { resolveAtQuery, resolveAtQueries } from '@/prop/at/runtime-only'
-import { buildKeyframesRule, normalizeKeyframeStep, parseKeyframesContext } from '@/prop/at/shared'
+import { buildKeyframesRule, childAnimationProperties, normalizeKeyframeStep, parseKeyframesContext } from '@/prop/at/shared'
 import { createChildContext } from '@/prop/child/runtime-only'
 import { buildRuntimeSelector, resolvePropertyName } from '@/prop/css/runtime-only'
 import { resolveRuntimeToken } from '@/use/token/runtime-only'
@@ -58,6 +58,7 @@ const handleKeyframes = (
             if (!isCSSProp(tag, propName)) continue
 
             let resolved = resolveRuntimeValue(rawValue)
+            if (resolved == null) continue
             const token = resolveRuntimeToken(api, propName, resolved)
             if (token) resolved = token.value
 
@@ -93,7 +94,7 @@ const handleKeyframes = (
     return true
 }
 
-const insertRuntimeRule = (api: BossBrowserApi, className: string, contexts: string[], prop: string, value: unknown) => {
+const insertRuntimeRule = (api: BossBrowserApi, className: string, contexts: string[], prop: string, value: unknown, important: boolean) => {
     const selector = buildRuntimeSelector(className, contexts)
     const query = resolveAtQuery(api, contexts)
     const property = resolvePropertyName(prop)
@@ -101,7 +102,7 @@ const insertRuntimeRule = (api: BossBrowserApi, className: string, contexts: str
     if (!css) return
     for (const condition of resolveAtQueries(api, contexts)) css.selector({ query: condition })
     css.selector({ selector, query })
-    css.rule(property, value, { important: true })
+    css.rule(property, value, { important })
     css.write()
 }
 
@@ -110,6 +111,7 @@ export const onBrowserObjectStart: Plugin<'onBrowserObjectStart'> = (api, { inpu
     const outputRecord = output as RuntimeOutput
     const inputRecord = input as Record<string, unknown>
     outputRecord.style ??= {}
+    const animated = contexts.at(-1)?.startsWith('[') ? childAnimationProperties(inputRecord, node => node) : undefined
 
     for (const prop in inputRecord) {
         const rawValue = inputRecord[prop]
@@ -143,6 +145,7 @@ export const onBrowserObjectStart: Plugin<'onBrowserObjectStart'> = (api, { inpu
         }
 
         let value = resolveRuntimeValue(rawValue)
+        if (value == null) continue
         const token = resolveRuntimeToken(api, resolvedName, value)
         if (token) value = token.value
 
@@ -165,7 +168,7 @@ export const onBrowserObjectStart: Plugin<'onBrowserObjectStart'> = (api, { inpu
         outputRecord[classNameProp] = cx(outputRecord[classNameProp] as CxValue, className) as string
 
         if (cssProp) {
-            insertRuntimeRule(api, cssClassName, contexts, resolvedName, `var(${cssVarName})`)
+            insertRuntimeRule(api, cssClassName, contexts, resolvedName, `var(${cssVarName})`, !animated?.has(prop))
         }
     }
 

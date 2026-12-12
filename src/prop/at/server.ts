@@ -228,7 +228,11 @@ export const onProp: Plugin<'onProp'> = async (api, { name, prop, contexts, pref
     //const className = api.contextToClassName(name, value, contexts)
 
     const isAt = name === 'at'
-    const contextName = prop?.named ? `${name} ${prop.named}` : name
+    if (!prop.value || typeof prop.value !== 'object' || Array.isArray(prop.value)) return
+    // Keep the exact key used by the browser for the custom property.
+    // Converting container_card to "container card" would turn its
+    // underscore into a dash when escaping the variable name.
+    const contextName = prop.rawName ?? (prop.named ? `${name} ${prop.named}` : name)
 
     type PropEntries = Record<string, BossProp>
     const handleKeyframes = async (entries: PropEntries, activeContexts: string[]) => {

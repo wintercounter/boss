@@ -3,6 +3,7 @@ import { describe, expect } from 'vitest'
 import { create } from './browser'
 import { normalizeTokens } from './normalize'
 import { getTokenPropGroups, setTokenPropGroups } from './server'
+import { getTokenGroupsForProp, propMap } from './propMap'
 
 const p = create()
 const snapshotPropGroups = () => structuredClone(getTokenPropGroups())
@@ -11,6 +12,20 @@ const restorePropGroups = (snapshot: Record<string, string[]>) => {
 }
 
 describe('token', () => {
+    test('lookup observes changed aliases even after normalizing a group', () => {
+        const snapshot = snapshotPropGroups()
+        try {
+            const aliases = new Set(['paddingLeft'])
+            propMap.set('sideSpace', aliases)
+            expect(getTokenGroupsForProp('padding-left')).toContain('sideSpace')
+            aliases.delete('paddingLeft')
+            expect(getTokenGroupsForProp('paddingLeft')).not.toContain('sideSpace')
+            setTokenPropGroups({ other: ['side-space'] })
+            expect(getTokenGroupsForProp('sideSpace')).toEqual(['other'])
+        } finally {
+            restorePropGroups(snapshot)
+        }
+    })
     describe('dtcg normalization', () => {
         test('normalizes primitive DTCG values and strips metadata', () => {
             const normalized = normalizeTokens({

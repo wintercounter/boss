@@ -265,6 +265,12 @@ export const Example = () => <div {...domProps} />
 
 When `compile.spread` is false, the `$$` element is left as-is and runtime imports are preserved.
 
+When using `compile.spread: true`, provide native bags through an explicit top-level `attrs` prop, for example
+`<$$.img {...domProps} width={160} attrs={nativeAttrs} />`. The bag may be dynamic and is emitted after generated props.
+Opaque ordinary spreads keep the existing DOM-ready prop contract: do not hide an `attrs` bag inside them. Runtime paths
+receive the merged JSX props and handle `attrs` normally. When `compile.spread` is false, opaque spreads retain the runtime.
+
+
 ### 6b) `$$.$("...")` className marker
 
 Input:

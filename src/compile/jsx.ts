@@ -15,6 +15,9 @@ import type {
 import type { CompileConfig } from '@/shared/types'
 import type { BossCompilePropPayload, BossProp } from '@/types'
 import type { ClassNameMapper } from '@/compile/classname-strategy'
+import isCSSProp from '@boss-css/is-css-prop'
+import { isNativeValue } from '@/parser/jsx/nativeValue'
+import { pseudoDependencies } from '@/prop/pseudo/shared'
 import { createTokenVars } from '@/use/token/vars'
 
 export type PropValue = {
@@ -113,6 +116,8 @@ export async function transformJsxElement(
     }
 
     const hasSpread = opening.attributes.some(attr => attr.type === 'SpreadElement')
+    // Compiled spreads pass through as authored. With spread compilation enabled,
+    // native bags must use an explicit attrs prop so the compiler can forward them.
     if (hasSpread && !state.compile.spread) {
         state.needsRuntime = true
         return node
@@ -127,7 +132,14 @@ export async function transformJsxElement(
         prepared?.asExpression,
     )
 
-    const { tree, passthroughAttributes, tokensProp } = await buildPropTree(
+    // A Boss target needs its own defaults/attribute routing before DOM creation.
+    if (asExpression?.type === 'MemberExpression' && asExpression.object.type === 'Identifier' &&
+        asExpression.object.value === '$$') {
+        state.needsRuntime = true
+        return node
+    }
+
+    const { tree, passthroughAttributes, passthroughByAttribute, tokensProp, attrsProp } = await buildPropTree(
         opening.attributes,
         asAttribute,
         state,
@@ -135,6 +147,12 @@ export async function transformJsxElement(
         tag,
         prepared?.tree,
     )
+
+    // Dynamic path values can be raw SVG commands or CSS. Route once the value is known.
+    if (tag === 'path' && tree.d?.dynamic) {
+        state.needsRuntime = true
+        return node
+    }
 
     await state.api.trigger(
         'onPropTree',
@@ -174,7 +192,7 @@ export async function transformJsxElement(
     const existingStyle = findAttribute(opening.attributes, 'style')
     const tokensExpression = buildTokenVarsExpression(tokensProp, state, tagSpan)
 
-    const nextAttributes = []
+    const nextAttributes = [...passthroughAttributes]
 
     for (const attr of opening.attributes) {
         if (attr.type === 'SpreadElement') {
@@ -188,12 +206,11 @@ export async function transformJsxElement(
         if (attrName === classNameProp) continue
         if (preservedAttrs.has(attrName)) {
             nextAttributes.push(attr)
+        } else {
+            nextAttributes.push(...(passthroughByAttribute.get(attr) ?? []))
         }
     }
 
-    if (passthroughAttributes.length) {
-        nextAttributes.push(...passthroughAttributes)
-    }
 
     const mergedClassName = mergeClassName(existingClassName, classNameValue, tagSpan, classNameProp)
     if (mergedClassName) {
@@ -204,6 +221,10 @@ export async function transformJsxElement(
     const finalStyle = tokensExpression ? appendStyle(mergedStyle, tokensExpression, tagSpan) : mergedStyle
     if (finalStyle) {
         nextAttributes.push(finalStyle)
+    }
+
+    if (attrsProp?.ast) {
+        nextAttributes.push({ type: 'SpreadElement', spread: tagSpan, arguments: attrsProp.ast })
     }
 
     opening.attributes = nextAttributes
@@ -291,7 +312,21 @@ const buildPropTree = async (
 ) => {
     const tree: PropTree = baseTree ? structuredClone(baseTree) : {}
     const passthroughAttributes: JSXAttribute[] = []
+    const passthroughByAttribute = new Map<JSXAttribute, JSXAttribute[]>()
     let tokensProp: PropValue | null = null
+    let attrsProp: PropValue | null = tree.attrs ?? null
+    delete tree.attrs
+
+    // Prepared definitions share the same native/CSS routing as explicit JSX.
+    for (const [name, prop] of Object.entries(tree)) {
+        const nativePseudo = pseudoDependencies.has(name) &&
+            (prop.value === null || typeof prop.value !== 'object' || Array.isArray(prop.value))
+        if (name === 'src' || name === 'size' || isNativeValue(tag, name, prop.value) || (!state.api.dictionary.resolve(name).descriptor && !isCSSProp(tag, name)) || nativePseudo) {
+            const attr = createCompileAttribute(name, prop, createJsxAttribute(name, null, fallbackSpan))
+            if (attr) passthroughAttributes.push(attr)
+            delete tree[name]
+        }
+    }
 
     for (const attr of attributes) {
         if (attr.type !== 'JSXAttribute') continue
@@ -300,6 +335,13 @@ const buildPropTree = async (
         const name = attributeName(attr.name)
         if (!name) continue
         if (name === 'style' || preservedAttrs.has(name) || name === classNameProp) continue
+        if (name === 'attrs') {
+            attrsProp = parseAttributeValue(attr.value)
+            if (attrsProp && attr.value?.type === 'JSXExpressionContainer') {
+                attrsProp.ast = structuredClone(attr.value.expression as Expression)
+            }
+            continue
+        }
         if (name === 'tokens') {
             const parsed = parseAttributeValue(attr.value)
             if (parsed) {
@@ -307,21 +349,22 @@ const buildPropTree = async (
             }
             continue
         }
-        if (!state.api.dictionary.resolve(name).descriptor) {
-            const parsed = parseAttributeValue(attr.value)
+        const parsed = parseAttributeValue(attr.value)
+        const nativePseudo = pseudoDependencies.has(name) && parsed &&
+            (parsed.value === null || typeof parsed.value !== 'object' || Array.isArray(parsed.value))
+        if (name === 'src' || name === 'size' || isNativeValue(tag, name, parsed?.value) || (!state.api.dictionary.resolve(name).descriptor && !isCSSProp(tag, name)) || nativePseudo) {
             const compileAttrs = parsed
                 ? await applyCompileProp({ name, parsed, attr, state, tag })
                 : [attr]
-            passthroughAttributes.push(...compileAttrs)
+            passthroughByAttribute.set(attr, compileAttrs)
             continue
         }
 
-        const parsed = parseAttributeValue(attr.value)
         if (!parsed) continue
         tree[name] = mergePropValues(tree[name], parsed)
     }
 
-    return { tree, passthroughAttributes, tokensProp }
+    return { tree, passthroughAttributes, passthroughByAttribute, tokensProp, attrsProp }
 }
 
 const applyCompileProp = async ({
@@ -593,6 +636,7 @@ export const buildPreparedDefinition = (objectExpression: ObjectExpression): Pre
         }
 
         const parsed = parseExpressionValue(prop.value)
+        if (key === 'attrs') parsed.ast = structuredClone(prop.value)
         tree[key] = parsed
     }
 

@@ -70,19 +70,25 @@ export const runBuild = async (userConfig: UserConfig, options: { baseDir?: stri
     await emitSession(api, sessionStart)
     await emitSession(api, { ...sessionStart, phase: 'run' })
 
-    const inputPaths = await resolveContentPaths(config.content)
+    const inputPaths = (await resolveContentPaths(config.content)).sort()
     const parsedFiles: string[] = []
 
-    await Promise.all(
+    // Read in parallel, then commit in stable source order. The CSS
+    // accumulator and plugin state are shared by all parse hooks.
+    const sources = await Promise.all(
         inputPaths.map(async inputPath => {
             const stat = await fs.stat(inputPath).catch(() => null)
             if (!stat?.isFile()) return
 
             const content = await fs.readFile(inputPath, 'utf8')
-            parsedFiles.push(inputPath)
-            await api.trigger('onParse', { content, path: inputPath })
+            return { content, path: inputPath }
         }),
     )
+    for (const source of sources) {
+        if (!source) continue
+        parsedFiles.push(source.path)
+        await api.trigger('onParse', source)
+    }
 
     await fs.mkdir(folderPath, { recursive: true })
     if (api.strategy !== 'classname-only') {

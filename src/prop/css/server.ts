@@ -122,7 +122,8 @@ export const onProp: Plugin<'onProp'> = async (api, { name, prop, contexts, pref
         })
     }
 
-    const needsImportant = api.strategy === 'inline-first' && preferVariables === true && contexts.length > 0
+    // An important fallback wins over the child selector's own keyframes.
+    const needsImportant = api.strategy === 'inline-first' && preferVariables === true && contexts.length > 0 && !prop.animated
     const isImportant = Boolean(important || needsImportant)
     api.css.rule(
         propertyName,

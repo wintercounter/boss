@@ -50,3 +50,53 @@ test('Prups: emitAllTokens survives removal of the first parsed source', async (
     await api.trigger('onParse', { path: '/first.tsx', content: '<$$ padding={12} />' })
     expect(api.css.text).toContain('--color-tomato: tomato;')
 })
+
+test('JSX comments do not swallow query declarations after event handlers', () => {
+    const event = `<$$.div onClick={() => {
+        // Don't close the panel yet }
+        /* " } > */
+        action('https://example.test')
+    }} />`
+    const query = '<$$.div at={{ mobile: { padding: 8 } }} />'
+    expect(extractCode(event + query)).toEqual([event, query])
+})
+
+test('optional query objects retain the declarations from both arms', async ({ $ }) => {
+    const api = await $.createServerApi({ plugins: [...$.essentialsServer, $.strategy.inlineFirstServer] })
+    await api.trigger('onParse', { content: `<$$ at={nested ? undefined : {
+        container_prups: { mobile: active ? { gridColumn: column } : { gap: 8 } }
+    }} />` })
+    expect(api.css.text).toContain('@container prups')
+    expect(api.css.text).toContain('grid-column: var(')
+    expect(api.css.text).toContain('gap: var(')
+})
+
+test('optional children and queries do not emit classes for missing variables', async ({ $ }) => {
+    const api = await $.createBrowserApi({ plugins: [...$.essentialsBrowser, $.strategy.inlineFirstBrowser] })
+    const output = {}
+    api.trigger('onBrowserObjectStart', { tag: 'div', output, input: {
+        gap: 8, child: { '&[data-open]': { display: undefined } },
+        at: { mobile: { gap: null, padding: 0 } },
+    } })
+    expect(output).toMatchObject({ className: 'at:mobile:padding', style: { '--at-mobile-padding': expect.anything() } })
+})
+
+test('nested named container variables agree between generated and runtime CSS', async ({ $ }) => {
+    const api = await $.createServerApi({ plugins: [...$.essentialsServer, $.strategy.inlineFirstServer] })
+    const container = '@container (max-width: 600px)'
+    await api.trigger('onParse', { content: `<$$ at={{ '${container}': {
+        container_prups: { 'tablet+': { gridColumn: column } }
+    } }} />` })
+    const variable = contextToCSSVariable('gridColumn', null, ['at', container, 'container_prups', 'tablet+'])
+    expect(api.css.text).toContain(`var(${variable})`)
+})
+
+test('child animation may override its own static fallback', async ({ $ }) => {
+    const api = await $.createServerApi({ plugins: [...$.essentialsServer, $.strategy.inlineFirstServer] })
+    await api.trigger('onParse', { content: `<$$ child={{ '&[data-running] > span': {
+        backgroundPosition: '0 0', animation: 'slide 2s linear infinite',
+        keyframes_slide: { from: { backgroundPosition: '100% 0' }, to: { backgroundPosition: '0 0' } },
+    } }} />` })
+    expect(api.css.text).toContain('@keyframes slide')
+    expect(api.css.text).not.toMatch(/background-position: var\([^)]+\) !important/)
+})

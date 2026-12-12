@@ -119,7 +119,7 @@ describe('at', () => {
                     })
 
                     expect(api.css.text.trim()).toStrictEqual(
-                        `@container card (min-width: 376px) and (max-width: 639px) { .container_card\\:mobile\\:font-style { font-style: var(--container-card-mobile-font-style) !important } }`,
+                        `@container card (min-width: 376px) and (max-width: 639px) { .container_card\\:mobile\\:font-style { font-style: var(--container_card-mobile-font-style) !important } }`,
                     )
                 })
 
@@ -132,7 +132,7 @@ describe('at', () => {
                     })
 
                     expect(api.css.text.trim()).toStrictEqual(
-                        `@container card_large (min-width: 376px) and (max-width: 639px) { .container_card_large\\:mobile\\:font-style { font-style: var(--container-card_large-mobile-font-style) !important } }`,
+                        `@container card_large (min-width: 376px) and (max-width: 639px) { .container_card_large\\:mobile\\:font-style { font-style: var(--container_card_large-mobile-font-style) !important } }`,
                     )
                 })
 
@@ -216,8 +216,8 @@ describe('at', () => {
                         content: `<$$ keyframes_fade={{ from: { width: 0 }, to: { width: '100%' } }}>`,
                     })
 
-                    const fromContexts = ['keyframes fade', 'from']
-                    const toContexts = ['keyframes fade', 'to']
+                    const fromContexts = ['keyframes_fade', 'from']
+                    const toContexts = ['keyframes_fade', 'to']
                     const fromClassName = api.contextToClassName('width', null, fromContexts, true, api.selectorPrefix)
                     const toClassName = api.contextToClassName('width', null, toContexts, true, api.selectorPrefix)
                     const fromVar = api.contextToCSSVariable('width', null, fromContexts, api.selectorPrefix)
@@ -238,8 +238,8 @@ describe('at', () => {
                         content: `<$$ keyframes_spin_fast={{ from: { width: 0 }, to: { width: '100%' } }}>`,
                     })
 
-                    const fromContexts = ['keyframes spin_fast', 'from']
-                    const toContexts = ['keyframes spin_fast', 'to']
+                    const fromContexts = ['keyframes_spin_fast', 'from']
+                    const toContexts = ['keyframes_spin_fast', 'to']
                     const fromClassName = api.contextToClassName('width', null, fromContexts, true, api.selectorPrefix)
                     const toClassName = api.contextToClassName('width', null, toContexts, true, api.selectorPrefix)
                     const fromVar = api.contextToCSSVariable('width', null, fromContexts, api.selectorPrefix)

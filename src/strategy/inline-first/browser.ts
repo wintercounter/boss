@@ -13,6 +13,9 @@ export const onBrowserObjectStart: Plugin<'onBrowserObjectStart'> = (api, { inpu
 
     for (const prop in inputRecord) {
         const value = inputRecord[prop]
+        // A class with a missing variable resets the matched property to its
+        // initial value. Omit the declaration, including its selector.
+        if (value == null) continue
         const resolved = api.dictionary.resolve(prop)
         const descriptor = resolved.descriptor
         const resolvedName = resolved.name

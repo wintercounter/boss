@@ -29,6 +29,26 @@ const removeDir = async (dir: string) => {
     await fs.rm(dir, { recursive: true, force: true })
 }
 
+it('runs source hooks in stable path order without concurrent mutation', async () => {
+    const { root, entry } = await createTempProject()
+    try {
+        const first = path.join(root, 'src', 'a.tsx')
+        await fs.writeFile(first, 'first')
+        const events: string[] = []
+        await runBuild({
+            content: [entry, first],
+            plugins: [{ name: 'order', onParse: async (_, { path: file }) => {
+                events.push(file!)
+                await Promise.resolve()
+                events.push(file!)
+            } }],
+        }, { baseDir: root })
+        expect(events).toEqual([first, first, entry, entry])
+    } finally {
+        await removeDir(root)
+    }
+})
+
 describe('runtime.globals output', () => {
     it('inlines globals into index.js by default', async () => {
         const { root, entry } = await createTempProject()

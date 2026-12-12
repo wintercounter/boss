@@ -9,6 +9,8 @@ describe('reset', () => {
 
         expect(api.css.text).toContain('@layer reset')
         expect(api.css.text).toContain('Modern CSS Reset')
+        expect(api.css.text).toContain('animation-duration: 0s !important')
+        expect(api.css.text).toContain('transition-duration: 0s !important')
     })
 
     test('does not inject reset css by default in tests', async ({ $ }) => {

@@ -63908,9 +63908,29 @@ export interface $$PseudoProps {
 type BossIntrinsicElements = BossJSX.JSX.IntrinsicElements
 type BossElement = BossJSX.JSX.Element
 type BossElementType = BossJSX.ElementType
-type BossComponentProps<C> = C extends keyof BossIntrinsicElements
-    ? BossIntrinsicElements[C]
-    : BossJSX.ComponentPropsWithoutRef<C>
+type BossComponentProps<C> = BossResolvedRoot<C> extends keyof BossIntrinsicElements
+    ? BossIntrinsicElements[BossResolvedRoot<C>]
+    : C extends { readonly [$$ComponentRoot]: unknown }
+        ? BossIntrinsicElements['div']
+        : BossJSX.ComponentPropsWithoutRef<C>
+declare const $$AttrsRoot: unique symbol
+declare const $$ComponentRoot: unique symbol
+// A type-only witness for components whose rendered intrinsic is opaque to TypeScript.
+export type BossAttrs<C extends keyof BossIntrinsicElements> = BossIntrinsicElements[C] & {
+    readonly [$$AttrsRoot]?: C
+}
+type BossResolvedRoot<C> = C extends { readonly [$$ComponentRoot]: infer T } ? T : C
+type BossAttrsTarget<C, A> = BossResolvedRoot<C> extends keyof BossIntrinsicElements
+    ? BossResolvedRoot<C>
+    : typeof $$AttrsRoot extends keyof A
+        ? Exclude<A[typeof $$AttrsRoot], undefined> extends keyof BossIntrinsicElements
+            ? Exclude<A[typeof $$AttrsRoot], undefined>
+            : 'div'
+        : 'div'
+type BossNativeAttrs<C, A> = BossIntrinsicElements[Extract<BossAttrsTarget<C, A>, keyof BossIntrinsicElements>]
+type BossCheckedAttrs<C, A> = A & BossNativeAttrs<C, A> & {
+    [K in Exclude<keyof A, keyof BossNativeAttrs<C, A> | typeof $$AttrsRoot | `data-${string}` | `aria-${string}`>]: never
+}
 type AsProp<C extends BossElementType> = {
     as?: C
 }
@@ -63920,29 +63940,30 @@ type BossMergedProps<Props, ComponentProps> = Omit<Props, keyof ComponentProps> 
     }
 type PolymorphicComponentProp<C extends BossElementType, Props = {}> = BossMergedProps<
     Props,
-    BossComponentProps<C>
+    Omit<BossComponentProps<C>, 'attrs'>
 > &
     AsProp<C>
 type PolymorphicComponentPropWithRef<C extends BossElementType, Props = {}> = PolymorphicComponentProp<C, Props> & {
     ref?: unknown
 }
 
-type $$JSXFinalProps<C extends BossElementType> = PolymorphicComponentPropWithRef<C, $$FinalProps>
+type $$JSXFinalProps<C extends BossElementType, A extends object = {}, Root = C> =
+    PolymorphicComponentPropWithRef<C, $$FinalProps> & { attrs?: BossCheckedAttrs<NoInfer<Root>, A> | null }
 declare const $$PreparedBrand: unique symbol
-type $$PreparedProps<Base extends BossElementType = 'div', C extends BossElementType = Base> = Omit<
-    $$JSXFinalProps<C>,
+type $$PreparedProps<Base extends BossElementType = 'div', C extends BossElementType = Base, A extends object = {}> = Omit<
+    $$JSXFinalProps<C, A>,
     'children' | 'ref'
 > &
     (C extends Base ? { as?: C } : { as: C })
-type $$PreparedDefinition<Base extends BossElementType = 'div', C extends BossElementType = Base> = $$PreparedProps<Base, C> & {
+type $$PreparedDefinition<Base extends BossElementType = 'div', C extends BossElementType = Base, A extends object = {}> = $$PreparedProps<Base, C, A> & {
     readonly [typeof $$PreparedBrand]: true
 }
 type $$PreparedDefinitionForSet<Base extends BossElementType = 'div'> = {
     readonly [typeof $$PreparedBrand]: true
 }
 type $$NoopFn = {
-    (props: $$PreparedProps<'div', 'div'>): $$PreparedDefinition<'div', 'div'>
-    <C extends BossElementType>(props: $$PreparedProps<'div', C> & { as: C }): $$PreparedDefinition<'div', C>
+    <A extends object = {}>(props: $$PreparedProps<'div', 'div', A>): $$PreparedDefinition<'div', 'div', A>
+    <C extends BossElementType, A extends object = {}>(props: $$PreparedProps<'div', C, A> & { as: C }): $$PreparedDefinition<'div', C, A>
     (input: string): string
 }
 type StyleFn = {
@@ -63954,9 +63975,11 @@ type CssFn = {
 }
 
 // This is the base function which will become the proxy
-type BaseFn<T extends BossElementType = 'div'> = {
-    <C extends BossElementType = T>(
-        props: $$JSXFinalProps<C>,
+type BaseFn<T extends BossElementType = 'div', Root = T> = {
+    readonly [$$ComponentRoot]: Root
+    <A extends object = {}>(props: $$JSXFinalProps<T, A, Root> & { as?: never }, contexts?: unknown): BossElement
+    <C extends BossElementType, A extends object = {}>(
+        props: $$JSXFinalProps<C, A> & { as: C },
         contexts?: unknown,
     ): BossElement
 }

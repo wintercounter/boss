@@ -113,6 +113,48 @@ Notes:
 - The devtools app depends on the local package via `file:../../..`, so `prepublishOnly` runs `npm run setup:devtools-app` first.
 - CI mirrors this check in `.github/workflows/ci.yml`.
 
+The root `pub` script runs `npm publish`; it does not increment a version. Prepare package and lockfile versions before
+running it. The CSS-property classifier is a separate published package, `@boss-css/is-css-prop`, and stays external in
+the root bundles. For classifier changes, publish its prepared version first from `src/packages/is-css-prop` using
+`npm publish --access public`, then run `bun run pub` from the repository root with its exact dependency version aligned.
+Publishing only the root package cannot deliver a classifier change. Run package dry runs with `--ignore-scripts` when
+inspecting artifacts without executing lifecycle hooks.
+
+Boss 0.0.30 pins `@boss-css/is-css-prop@1.0.3`. The classifier's Node and default exports use a
+generated set of CSS property accessors. The browser export checks an element's native style
+object. Both reserve WebKit-prefixed names. Never import the set from the browser entry.
+JSDOM 31.2.0 is a development dependency of the classifier. Keep it aligned with the root lock.
+The root package still uses its own JSDOM 28.1.0 for unrelated tools.
+
+To verify a clean build without publishing, run these commands from the repository root.
+The repository's `.nvmrc` selects Node 26.15.0. With nvm loaded, use `nvm install` once if needed.
+Changing a global default is unnecessary.
+
+```sh
+nvm use
+npm ci
+(cd src/packages/is-css-prop && npm ci && npm pack && npm test)
+npm run setup:devtools-app
+npm run build
+npm pack --dry-run --ignore-scripts
+```
+
+The classifier's prepack and Boss's prebuild:core regenerate `src/packages/is-css-prop/properties.js`
+from a JSDOM element. Check in the sorted output with generator changes. Inspect the diff after
+a JSDOM upgrade for newly recognized native attribute names. The published classifier includes
+the generated file and has no runtime dependencies. Verify both the browser and the server
+exports in a consumer with dev dependencies omitted. For local Boss tests install the root tarball
+with an override for the classifier tarball. Verify optional selector values, animated fallbacks and
+named containers with generated CSS before hydration and with runtime CSS after hydration.
+The publisher should wait for classifier 1.0.3 to be available before releasing Boss 0.0.30.
+
+For native attribute changes, verify the generated `index.d.ts` in a consumer, not only helper types in source. Cover
+intrinsic tags, both polymorphic forms, required custom-component props and invalid attributes. Test SSR/hydration with
+native image dimensions independent of computed CSS, native `translate`, dialog `open`, event handlers and collision
+precedence. Check SVG path commands separately from CSS path values, and verify text and tspan positions after
+hydration and updates. Compiled dynamic path data defers routing to the runtime. Cover `compile.spread: true` with an explicit top-level dynamic `attrs` bag; ordinary opaque spreads retain the
+existing DOM-ready contract and must not hide a bag. Runtime paths process the merged JSX props normally. Browser checks must use an explicitly headless launch when required by the consuming repository.
+
 ## Documentation placement guide
 
 Use the right doc to avoid fragmentation:

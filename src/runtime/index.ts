@@ -14,6 +14,7 @@ type BossRuntimeComponent = ((props: Record<string, unknown>, ref?: unknown, ...
     style?: (...inputs: Record<string, unknown>[]) => Record<string, unknown>
     $?: (input: unknown) => unknown
     __bossTag?: string
+    __bossPrepared?: boolean
 }
 
 const registry: Record<string, BossRuntimeComponent> = {}
@@ -55,6 +56,8 @@ function createComponent(tag: string) {
 function resolveBossOutput(input: Record<string, unknown>, tag?: string) {
     const currentApi = getApi()
     const output: Record<string, unknown> = {}
+    const attrs = input.attrs
+    delete input.attrs
     const forwarded = input.style && typeof input.style === 'object' ? classicComposition.get(input.style) : undefined
     if (currentApi.strategy === 'classic' && forwarded) {
         const classNameProp = getClassNameProp(currentApi.framework)
@@ -100,6 +103,7 @@ function resolveBossOutput(input: Record<string, unknown>, tag?: string) {
                 .find(name => name.startsWith(`${currentApi.selectorPrefix ?? ''}classic-`)) ?? ''
         classicComposition.set(style, { input: classicInput, className })
     }
+    if (attrs && typeof attrs === 'object' && !Array.isArray(attrs)) Object.assign(output, attrs)
     return output
 }
 
@@ -113,11 +117,15 @@ function resolveStyleTag(input: Record<string, unknown>) {
 }
 
 export function factory(tag?: unknown) {
-    return function $$(props: Record<string, unknown>, ref?: unknown, ...restArgs: unknown[]) {
+    const component: BossRuntimeComponent = function $$(props: Record<string, unknown>, ref?: unknown, ...restArgs: unknown[]) {
         const currentApi = getApi()
         if (tag !== undefined || ref !== undefined) {
             const input = props ?? {}
             const { children, as, ...rest } = input
+            // Prepared Boss targets must merge their defaults before routing native attrs.
+            if (typeof as === 'function' && (as as BossRuntimeComponent).__bossPrepared) {
+                return (as as BossRuntimeComponent)({ ...rest, children }, ref, ...restArgs)
+            }
             const runtimeApi = currentApi.runtimeApi
             const runtimeChildren = runtimeApi?.getFactoryChildren?.(input, ref, restArgs)
             const resolvedChildren = children ?? runtimeChildren
@@ -138,8 +146,8 @@ export function factory(tag?: unknown) {
                 (typeof as === 'string' ? as : asBossTag) ?? (typeof tag === 'string' ? tag : undefined) ?? 'div'
             const renderTarget = as ?? tag ?? 'div'
             const Component =
-                typeof renderTarget === 'string'
-                    ? createComponent(renderTarget)
+                asBossTag || typeof renderTarget === 'string'
+                    ? createComponent(asBossTag ?? (renderTarget as string))
                     : (renderTarget as BossRuntimeComponent)
             if (typeof Component === 'function' && typeof (Component as BossRuntimeComponent).__bossTag === 'string') {
                 const displayName = typeof as === 'string' ? as : typeof tag === 'string' ? tag : styleTag
@@ -156,6 +164,8 @@ export function factory(tag?: unknown) {
         }
         return props
     }
+    if (typeof tag === 'string') component.__bossTag = tag
+    return component
 }
 
 const defaultElement: BossRuntimeComponent = factory('div')
@@ -213,6 +223,9 @@ export const proxy = new Proxy(defaultElement, {
                           ...restArgs,
                       )
                 : value
+        if (typeof prop === 'string' && /^[A-Z]/.test(prop)) {
+            (targetRecord[prop] as BossRuntimeComponent).__bossPrepared = true
+        }
 
         return true
     },

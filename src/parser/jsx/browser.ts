@@ -1,5 +1,5 @@
-import isDOMProp from '@/parser/jsx/isDOMProp.js'
 import isCSSProp from '@boss-css/is-css-prop'
+import { isNativeValue } from '@/parser/jsx/nativeValue'
 import { pseudoDependencies } from '@/prop/pseudo/shared'
 import { baseAtValues, defaultBreakpoints, parseRangeKey, parseContainerContext, parseKeyframesContext } from '@/prop/at/shared'
 import { cx, type CxValue } from '@/cx'
@@ -8,7 +8,8 @@ import type { Plugin } from '@/types'
 
 const atContextNames = new Set(baseAtValues.map(([name]) => name))
 
-const ignoredProps = new Set(['ref', 'children', 'dangerouslySetInnerHtml', 'key'])
+// CSSOM also exposes font-face/page descriptors; src and size remain native props.
+const ignoredProps = new Set(['ref', 'children', 'dangerouslySetInnerHtml', 'key', 'src', 'size'])
 
 export const name = 'jsx'
 
@@ -22,6 +23,8 @@ export const onBrowserObjectStart: Plugin<'onBrowserObjectStart'> = (api, { inpu
     const isClassnameFirst = api.strategy === 'classname-first'
     const classNameProp = getClassNameProp(api.framework)
     let tokenOverrides = null
+    const attrs = input.attrs
+    delete input.attrs
 
     for (const prop in input) {
         if (prop === 'tokens') {
@@ -61,7 +64,7 @@ export const onBrowserObjectStart: Plugin<'onBrowserObjectStart'> = (api, { inpu
         // Component data props are opaque, including React elements and arbitrary objects.
         // Pseudo names such as disabled only describe styles when their value is an object.
         const isNativePseudoValue = pseudoDependencies.has(prop) && !isNestedContextObject
-        if (ignoredProps.has(prop) || isNativePseudoValue || isDOMProp(tag, prop) || (!isCssProp && !hasDescriptor && !isStyleContext)) {
+        if (ignoredProps.has(prop) || isNativeValue(tag, prop, value) || isNativePseudoValue || (!isCssProp && !hasDescriptor && !isStyleContext)) {
             output[prop] = value
             delete input[prop]
             continue
@@ -81,5 +84,7 @@ export const onBrowserObjectStart: Plugin<'onBrowserObjectStart'> = (api, { inpu
             output.style = { ...(output.style ?? {}), ...api.tokenVars(resolved) }
         }
     }
+    // Native attributes bypass style/context interpretation and win ordinary prop collisions.
+    if (attrs && typeof attrs === 'object' && !Array.isArray(attrs)) Object.assign(output, attrs)
     log.log('browserObject:end', input, output)
 }

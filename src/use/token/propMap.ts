@@ -90,17 +90,29 @@ export const propMap = new Map<string, Set<string> | string[]>([
 
 const toDashCase = (value: string) => value.replace(/([A-Z])/g, '-$1').toLowerCase()
 
+// Memoize configured names only. The exported map and its sets are mutable,
+// so a cached lookup result could miss new aliases or return deleted groups.
+const normalized = new Map<string, string>()
+function normalizedName(name: string) {
+    let result = normalized.get(name)
+    if (result === undefined) {
+        result = toDashCase(name)
+        normalized.set(name, result)
+    }
+    return result
+}
+
 export const getTokenGroupsForProp = (prop: string) => {
     if (!prop) return []
     const target = toDashCase(prop)
     const matches: string[] = []
     for (const [group, props] of propMap.entries()) {
-        if (toDashCase(group) === target) {
+        if (normalizedName(group) === target) {
             matches.push(group)
             continue
         }
         for (const name of props) {
-            if (toDashCase(String(name)) === target) {
+            if (normalizedName(String(name)) === target) {
                 matches.push(group)
                 break
             }
@@ -114,6 +126,7 @@ export const getTokenGroupForProp = (prop: string) => {
 }
 
 export const setTokenPropGroups = (groups: Record<string, string[]>) => {
+    normalized.clear()
     propMap.clear()
     for (const [group, props] of Object.entries(groups)) {
         propMap.set(group, new Set(props))
