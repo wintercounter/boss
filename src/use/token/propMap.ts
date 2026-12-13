@@ -88,6 +88,8 @@ export const propMap = new Map<string, Set<string> | string[]>([
     ['font', new Set(['font-family'])],
 ])
 
+let groupsRevision = 0
+
 const toDashCase = (value: string) => value.replace(/([A-Z])/g, '-$1').toLowerCase()
 
 // Memoize configured names only. The exported map and its sets are mutable,
@@ -102,9 +104,7 @@ function normalizedName(name: string) {
     return result
 }
 
-export const getTokenGroupsForProp = (prop: string) => {
-    if (!prop) return []
-    const target = toDashCase(prop)
+const findTokenGroups = (target: string) => {
     const matches: string[] = []
     for (const [group, props] of propMap.entries()) {
         if (normalizedName(group) === target) {
@@ -121,11 +121,28 @@ export const getTokenGroupsForProp = (prop: string) => {
     return matches
 }
 
+export const getTokenGroupsForProp = (prop: string) => {
+    return prop ? findTokenGroups(toDashCase(prop)) : []
+}
+
+/** Resolve the original and API-normalized names in priority order, scanning
+ * once when their canonical targets agree. Callers deduplicate final candidates.
+ * Keep each lookup fresh because callers may mutate the exported map or aliases. */
+export const getTokenGroupsForPropNames = (prop: string, alternate: string) => {
+    const target = prop ? toDashCase(prop) : ''
+    const alternateTarget = alternate === prop ? target : alternate ? toDashCase(alternate) : ''
+    const matches = target ? findTokenGroups(target) : []
+    if (!alternateTarget || alternateTarget === target) return matches
+    for (const group of findTokenGroups(alternateTarget)) matches.push(group)
+    return matches
+}
+
 export const getTokenGroupForProp = (prop: string) => {
     return getTokenGroupsForProp(prop)[0] ?? null
 }
 
 export const setTokenPropGroups = (groups: Record<string, string[]>) => {
+    groupsRevision += 1
     normalized.clear()
     propMap.clear()
     for (const [group, props] of Object.entries(groups)) {
@@ -141,4 +158,47 @@ export const getTokenPropGroups = () => {
         },
         {} as Record<string, string[]>,
     )
+}
+
+type BrowserTokenGroups = { tokenPropGroups?: Record<string, string[]> }
+type ScopedPropIndex = { revision: number; groups: Map<string, readonly string[]> }
+const browserPropIndexes = new WeakMap<object, ScopedPropIndex>()
+const NO_GROUPS: readonly string[] = []
+
+/** Index only serialized browser configuration, leaving the public mutable map live.
+ * Reinitializing one API never changes another API or the shared server map. */
+export const initBrowserTokenPropGroups = (api: BrowserTokenGroups) => {
+    if (!api.tokenPropGroups) {
+        browserPropIndexes.delete(api)
+        return
+    }
+    const groups = new Map<string, string[]>()
+    for (const [group, aliases] of Object.entries(api.tokenPropGroups)) {
+        const targets = new Set([toDashCase(group)])
+        for (const alias of aliases) targets.add(toDashCase(String(alias)))
+        for (const target of targets) {
+            const matches = groups.get(target)
+            if (matches) matches.push(group)
+            else groups.set(target, [group])
+        }
+    }
+    browserPropIndexes.set(api, { revision: groupsRevision, groups })
+}
+
+/** Configured APIs use their own ordered reverse index. Explicit global resets
+ * switch existing APIs back to live lookup until their next onInit. Unknown
+ * properties are not cached, so arbitrary input cannot grow the index. */
+export const getBrowserTokenGroupsForPropNames = (
+    api: BrowserTokenGroups,
+    prop: string,
+    alternate: string,
+): readonly string[] => {
+    const index = browserPropIndexes.get(api)
+    if (!index || index.revision !== groupsRevision) return getTokenGroupsForPropNames(prop, alternate)
+    const target = prop ? toDashCase(prop) : ''
+    const alternateTarget = alternate === prop ? target : alternate ? toDashCase(alternate) : ''
+    const matches = target ? (index.groups.get(target) ?? NO_GROUPS) : NO_GROUPS
+    if (!alternateTarget || alternateTarget === target) return matches
+    const other = index.groups.get(alternateTarget)
+    return other ? [...matches, ...other] : matches
 }

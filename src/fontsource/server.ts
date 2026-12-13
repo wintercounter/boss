@@ -23,8 +23,18 @@ const fontDirectoryEntries = fontDirectory as unknown as ReadonlyArray<FontDirec
 
 const fontById = new Map<string, FontDirectoryEntry>(fontDirectoryEntries.map(entry => [entry.id, entry]))
 
+type FontCssFile = {
+    file: string
+    subset: string | null
+}
+
+type UnicodeRanges = Map<string, string>
+
 const versionCache = new Map<string, { latest?: string; latestVariable?: string }>()
 const cssCache = new Map<string, string>()
+const unicodeRangeCache = new Map<string, UnicodeRanges>()
+
+const UNICODE_RANGE_PATTERN = /^U\+[0-9A-F?]{1,6}(?:-[0-9A-F]{1,6})?(?:\s*,\s*U\+[0-9A-F?]{1,6}(?:-[0-9A-F]{1,6})?)*$/i
 
 const normalizeFontName = (value: string) =>
     value
@@ -96,7 +106,7 @@ const resolveStyles = (font: FontConfig, entry?: FontDirectoryEntry | null) => {
 }
 
 const buildStaticCssFiles = (subsets: string[], weights: Array<string | number>, styles: string[]) => {
-    const files = []
+    const files: FontCssFile[] = []
     const hasSubsets = subsets.length > 0
     const normalizedWeights = weights.length ? weights : ['400']
     const normalizedStyles = styles.length ? styles : ['normal']
@@ -107,10 +117,10 @@ const buildStaticCssFiles = (subsets: string[], weights: Array<string | number>,
             const styleSuffix = style && style !== 'normal' ? `-${style}` : ''
             if (hasSubsets) {
                 for (const subset of subsets) {
-                    files.push(`${subset}-${weightValue}${styleSuffix}.css`)
+                    files.push({ file: `${subset}-${weightValue}${styleSuffix}.css`, subset })
                 }
             } else {
-                files.push(`${weightValue}${styleSuffix}.css`)
+                files.push({ file: `${weightValue}${styleSuffix}.css`, subset: null })
             }
         }
     }
@@ -118,11 +128,11 @@ const buildStaticCssFiles = (subsets: string[], weights: Array<string | number>,
     return files
 }
 
-const buildVariableCssFiles = (_font?: FontConfig) => {
-    return ['index.css']
+const buildVariableCssFiles = (_font?: FontConfig): FontCssFile[] => {
+    return [{ file: 'index.css', subset: null }]
 }
 
-const buildCssFiles = (font: FontConfig, entry?: FontDirectoryEntry | null) => {
+const buildCssFiles = (font: FontConfig, entry?: FontDirectoryEntry | null): FontCssFile[] => {
     if (isVariableConfig(font)) {
         return buildVariableCssFiles(font)
     }
@@ -175,9 +185,7 @@ const applyVariableAxes = (block: string, axes?: FontVariableAxes) => {
     }
 
     if (axes.wdth !== undefined) {
-        const value = Array.isArray(axes.wdth)
-            ? `${axes.wdth[0]}% ${axes.wdth[1]}%`
-            : `${axes.wdth}%`
+        const value = Array.isArray(axes.wdth) ? `${axes.wdth[0]}% ${axes.wdth[1]}%` : `${axes.wdth}%`
         next = updateDeclaration(next, 'font-stretch', value)
     }
 
@@ -194,16 +202,26 @@ const applyVariableAxes = (block: string, axes?: FontVariableAxes) => {
     return next
 }
 
+const attachUnicodeRange = (block: string, range?: string) => {
+    if (!range || /unicode-range\s*:/i.test(block)) return block
+    const body = block.replace(/\s*}\s*$/, '')
+    const trimmed = body.trimEnd()
+    const separator = trimmed.endsWith(';') || trimmed.endsWith('{') ? '' : ';'
+    return `${trimmed}${separator}\n  unicode-range: ${range};\n}`
+}
+
 const rewriteFontFace = (
     block: string,
     cssUrl: string,
-    downloads: Map<string, string>,
+    downloads: Map<string, string> | null,
     axes?: FontVariableAxes,
     fontFolder?: string,
 ) => {
     const replaced = block.replace(/url\(([^)]+)\)/g, (match, rawUrl) => {
         const cleaned = rawUrl.trim().replace(/^['"]|['"]$/g, '')
         const resolvedUrl = new URL(cleaned, cssUrl)
+        // Inline CDN faces keep absolute font URLs and skip local downloads.
+        if (!downloads) return `url("${resolvedUrl.href}")`
         const filename = path.basename(resolvedUrl.pathname)
         const targetPath = fontFolder ? `${fontFolder}/${filename}` : filename
         downloads.set(resolvedUrl.href, targetPath)
@@ -256,6 +274,63 @@ const readTextIfExists = async (filePath: string) => {
 const writeTextFile = async (filePath: string, text: string) => {
     await fs.mkdir(path.dirname(filePath), { recursive: true })
     await fs.writeFile(filePath, text)
+}
+
+const parseUnicodeRanges = (text: string): UnicodeRanges | null => {
+    let data: unknown
+    try {
+        data = JSON.parse(text)
+    } catch {
+        return null
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return null
+    const ranges: UnicodeRanges = new Map()
+    for (const [subset, value] of Object.entries(data)) {
+        if (typeof value !== 'string') continue
+        const range = value.trim()
+        if (UNICODE_RANGE_PATTERN.test(range)) ranges.set(subset, range)
+    }
+    return ranges.size ? ranges : null
+}
+
+// Subset CSS files omit unicode-range, so ranges come from the package's unicode.json.
+// Invalid or failed metadata is not cached, so a later boot can recover.
+const loadUnicodeRanges = async (packageName: string, version: string, cacheDir: string | null) => {
+    const url = `${CDN_NPM_BASE}/${packageName}@${version}/unicode.json`
+    const cachePath = cacheDir ? path.join(cacheDir, 'unicode.json') : null
+    const cacheKey = `${url}\n${cachePath ?? ''}`
+    const memoized = unicodeRangeCache.get(cacheKey)
+    if (memoized) return memoized
+
+    if (cachePath) {
+        const cachedText = await readTextIfExists(cachePath)
+        const cached = cachedText ? parseUnicodeRanges(cachedText) : null
+        if (cached) {
+            unicodeRangeCache.set(cacheKey, cached)
+            return cached
+        }
+    }
+
+    let text: string
+    try {
+        const response = await fetch(url)
+        if (!response.ok) return null
+        text = await response.text()
+    } catch {
+        return null
+    }
+
+    const ranges = parseUnicodeRanges(text)
+    if (!ranges) return null
+    if (cachePath) {
+        try {
+            await writeTextFile(cachePath, text)
+        } catch {
+            // ranges still apply for this boot
+        }
+    }
+    unicodeRangeCache.set(cacheKey, ranges)
+    return ranges
 }
 
 const buildFontFolderName = (id: string, version: string, variable: boolean) =>
@@ -319,13 +394,14 @@ const addFontFaceBlocks = (
     api: BossServerApi,
     cssText: string,
     cssUrl: string,
-    downloads: Map<string, string>,
+    downloads: Map<string, string> | null,
     axes?: FontVariableAxes,
     fontFolder?: string,
+    unicodeRange?: string,
 ) => {
     const blocks = cssText.match(/@font-face\s*{[^}]*}/g) || []
     for (const block of blocks) {
-        const next = rewriteFontFace(block, cssUrl, downloads, axes, fontFolder)
+        const next = attachUnicodeRange(rewriteFontFace(block, cssUrl, downloads, axes, fontFolder), unicodeRange)
         api.css.addRule(next.trim())
     }
 }
@@ -369,8 +445,35 @@ export const onBoot: Plugin<'onBoot'> = async api => {
             fontTokens[font.token] = resolveTokenFamily(font, entry)
         }
 
-        for (const file of cssFiles) {
-            const cssUrl = `${CDN_NPM_BASE}/${packageName}@${resolvedVersion}/${file}`
+        const toCssUrl = (file: string) => `${CDN_NPM_BASE}/${packageName}@${resolvedVersion}/${file}`
+        const subsetCount = new Set(cssFiles.map(cssFile => cssFile.subset).filter(Boolean)).size
+        // Multiple subset imports share descriptors without unicode-range, so CDN delivery inlines them instead.
+        const inlineCdn = !isLocal && !isVariableConfig(font) && subsetCount > 1
+        const unicodeRanges =
+            !isVariableConfig(font) && subsetCount > 0 && (isLocal || inlineCdn)
+                ? await loadUnicodeRanges(
+                      packageName,
+                      resolvedVersion,
+                      isLocal ? path.join(fontsDir, fontFolder ?? '') : null,
+                  )
+                : null
+
+        if (inlineCdn && unicodeRanges) {
+            // A failed CSS fetch falls back to the existing @import output.
+            const inlineCss = await Promise.all(cssFiles.map(cssFile => fetchCss(toCssUrl(cssFile.file)))).catch(
+                () => null,
+            )
+            if (inlineCss) {
+                for (const [index, { file, subset }] of cssFiles.entries()) {
+                    const unicodeRange = subset ? unicodeRanges.get(subset) : undefined
+                    addFontFaceBlocks(api, inlineCss[index] ?? '', toCssUrl(file), null, axes, undefined, unicodeRange)
+                }
+                continue
+            }
+        }
+
+        for (const { file, subset } of cssFiles) {
+            const cssUrl = toCssUrl(file)
             if (isLocal) {
                 const cachePath = path.join(fontsDir, fontFolder ?? '', file)
                 let cssText = await readTextIfExists(cachePath)
@@ -378,7 +481,9 @@ export const onBoot: Plugin<'onBoot'> = async api => {
                     cssText = await fetchCss(cssUrl)
                     await writeTextFile(cachePath, cssText)
                 }
-                addFontFaceBlocks(api, cssText, cssUrl, downloads, axes, fontFolder ?? undefined)
+                // Attach ranges at emit time so old cached subset CSS is repaired without refetching.
+                const unicodeRange = subset ? unicodeRanges?.get(subset) : undefined
+                addFontFaceBlocks(api, cssText, cssUrl, downloads, axes, fontFolder ?? undefined, unicodeRange)
             } else {
                 if (!importSet.has(cssUrl)) {
                     importSet.add(cssUrl)

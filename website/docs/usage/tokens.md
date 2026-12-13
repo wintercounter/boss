@@ -139,6 +139,17 @@ See [Theming](/docs/usage/theming) for:
 - `String($$.token.color.brand)` (or template literals) yields `var(--color-brand)` at runtime.
 
 
+Browser and runtime-only APIs build an ordered reverse lookup index from serialized `api.tokenPropGroups` during
+`onInit`. Configured properties use that API's index rather than scanning every group. Reinitialization rebuilds only
+that API's index, so other APIs keep their own configuration. Group priority, canonical property aliases, custom
+normalizers and raw-name fallbacks are preserved. Unknown property lookups are not cached.
+
+The public server map and APIs without serialized groups remain live: direct Map, Set and alias-array mutations are
+observed without wrappers or proxies. Direct global map mutations do not override a configured browser API's serialized
+groups. Call its `onInit` after changing those groups. An explicit `setTokenPropGroups` call invalidates existing scoped
+indexes and returns them to live lookup until their next `onInit`; ordinary API initialization does not reset the shared
+map or invalidate other APIs.
+
 Numeric values in property-named groups retain that property's units, including
 unitless `fontWeight`, `lineHeight`, and `opacity` values. `emitAllTokens` emits
 configuration-wide variables that remain available when individual source files

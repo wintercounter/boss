@@ -1,9 +1,10 @@
-import { describe, expect } from 'vitest'
+import { describe, expect, vi } from 'vitest'
 
-import { create } from './browser'
+import { create, onBrowserObjectStart, tokenPaths, onInit } from './browser'
 import { normalizeTokens } from './normalize'
 import { getTokenPropGroups, setTokenPropGroups } from './server'
-import { getTokenGroupsForProp, propMap } from './propMap'
+import { getTokenGroupsForProp, getTokenGroupsForPropNames, propMap } from './propMap'
+import { camelCaseToDash } from '@/api/names'
 
 const p = create()
 const snapshotPropGroups = () => structuredClone(getTokenPropGroups())
@@ -12,6 +13,138 @@ const restorePropGroups = (snapshot: Record<string, string[]>) => {
 }
 
 describe('token', () => {
+    test('actual configured browser indexes remain scoped through another API initialization', async ({ $ }) => {
+        const paths = new Set(tokenPaths)
+        const a = await $.createBrowserApi({
+            plugins: [...$.essentialsBrowser, $.strategy.inlineFirstBrowser],
+            tokenPropGroups: { a: ['font-size'] },
+        })
+        const b = await $.createBrowserApi({
+            plugins: [...$.essentialsBrowser, $.strategy.inlineFirstBrowser],
+            tokenPropGroups: { b: ['font-size'] },
+        })
+        onInit(a)
+        onInit(b)
+        tokenPaths.add('a.key')
+        tokenPaths.add('b.key')
+        const scan = vi.spyOn(propMap, 'entries')
+        try {
+            const first = { fontSize: 'key' }
+            const second = { fontSize: 'key' }
+            onBrowserObjectStart(a, { input: first, output: {} })
+            onBrowserObjectStart(b, { input: second, output: {} })
+            expect(first.fontSize).toBe('var(--a-key)')
+            expect(second.fontSize).toBe('var(--b-key)')
+            expect(scan).not.toHaveBeenCalled()
+        } finally {
+            scan.mockRestore()
+            tokenPaths.clear()
+            for (const path of paths) tokenPaths.add(path)
+        }
+    })
+
+    test('browser token lookup retains custom normalizer priority and raw-name fallbacks', async ({ $ }) => {
+        const snapshot = snapshotPropGroups()
+        const paths = new Set(tokenPaths)
+        try {
+            const api = await $.createBrowserApi({
+                plugins: [...$.essentialsBrowser, $.strategy.inlineFirstBrowser],
+                tokens: {
+                    first: { mapped: 1 },
+                    second: { mapped: 2 },
+                    fontSize: { raw: 3 },
+                    'alternate-size': { raw: 4, alternateOnly: 5 },
+                },
+            })
+            api.camelCaseToDash = () => 'alternate-size'
+            // Generated browser runtimes register resolved server token paths.
+            for (const key of [
+                'first.mapped',
+                'second.mapped',
+                'fontSize.raw',
+                'alternate-size.raw',
+                'alternate-size.alternateOnly',
+            ])
+                tokenPaths.add(key)
+            const aliases = new Set(['font-size'])
+            propMap.clear()
+            propMap.set('second', ['alternate-size'])
+            propMap.set('first', aliases)
+            const resolve = (value: string) => {
+                const input = { fontSize: value }
+                onBrowserObjectStart(api, { input, output: {} })
+                return input.fontSize
+            }
+            expect(resolve('mapped')).toBe('var(--first-mapped)')
+            aliases.clear()
+            expect(resolve('mapped')).toBe('var(--second-mapped)')
+            propMap.clear()
+            expect(resolve('raw')).toBe('var(--fontSize-raw)')
+            expect(resolve('alternateOnly')).toBe('var(--alternate-size-alternateOnly)')
+        } finally {
+            tokenPaths.clear()
+            for (const key of paths) tokenPaths.add(key)
+            restorePropGroups(snapshot)
+        }
+    })
+    test('scans equivalent canonical property names once, including unusual keys', () => {
+        const snapshot = snapshotPropGroups()
+        const keys = [
+            'fontSize',
+            'font-size',
+            'WebkitUserSelect',
+            'URLValue',
+            'a2B',
+            '--customProperty',
+            'éFoo',
+            'a😀B',
+            'a\0B',
+        ]
+        try {
+            setTokenPropGroups(Object.fromEntries(keys.map((key, index) => [`group${index}`, [key]])))
+            for (const prop of keys) {
+                const expected = getTokenGroupsForProp(prop)
+                const scan = vi.spyOn(propMap, 'entries')
+                expect(getTokenGroupsForPropNames(prop, camelCaseToDash(prop))).toEqual(expected)
+                expect(scan).toHaveBeenCalledTimes(1)
+                scan.mockRestore()
+            }
+        } finally {
+            vi.restoreAllMocks()
+            restorePropGroups(snapshot)
+        }
+    })
+    test('preserves primary group priority, alternate aliases and live mutations', () => {
+        const snapshot = snapshotPropGroups()
+        try {
+            const aliases = new Set(['primary'])
+            propMap.clear()
+            propMap.set('alternateFirst', ['alternate'])
+            propMap.set('shared', ['primary', 'alternate'])
+            propMap.set('primaryLast', aliases)
+            expect(getTokenGroupsForPropNames('primary', 'alternate')).toEqual([
+                'shared',
+                'primaryLast',
+                'alternateFirst',
+                'shared',
+            ])
+            aliases.delete('primary')
+            aliases.add('alternate')
+            expect(getTokenGroupsForPropNames('primary', 'alternate')).toEqual([
+                'shared',
+                'alternateFirst',
+                'shared',
+                'primaryLast',
+            ])
+            propMap.delete('shared')
+            expect(getTokenGroupsForPropNames('', 'alternate')).toEqual(['alternateFirst', 'primaryLast'])
+            setTokenPropGroups({ fresh: ['primary'] })
+            expect(getTokenGroupsForPropNames('primary', 'primary')).toEqual(['fresh'])
+            expect(getTokenGroupsForPropNames('', '')).toEqual([])
+        } finally {
+            restorePropGroups(snapshot)
+        }
+    })
     test('lookup observes changed aliases even after normalizing a group', () => {
         const snapshot = snapshotPropGroups()
         try {
@@ -566,7 +699,8 @@ describe('token', () => {
                     })
 
                     await api.trigger('onParse', {
-                        content: '<$$ boxShadow=\"soft\" backgroundImage=\"sunrise\" transition=\"quick\" font=\"caption\" />',
+                        content:
+                            '<$$ boxShadow=\"soft\" backgroundImage=\"sunrise\" transition=\"quick\" font=\"caption\" />',
                     })
 
                     const cssText = api.css.text.trim()

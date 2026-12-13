@@ -1,5 +1,5 @@
 import { createTokenVars } from '@/use/token/vars'
-import { getTokenGroupsForProp, setTokenPropGroups } from '@/use/token/propMap'
+import { getBrowserTokenGroupsForPropNames, initBrowserTokenPropGroups } from '@/use/token/propMap'
 import type { BossBrowserApi, Plugin } from '@/types'
 
 let currentApi: BossBrowserApi | null = null
@@ -34,9 +34,7 @@ export const tokenVars = (input?: Record<string, unknown>) => {
 
 export const onInit: Plugin<'onInit'> = api => {
     currentApi = api
-    if (api.tokenPropGroups) {
-        setTokenPropGroups(api.tokenPropGroups)
-    }
+    initBrowserTokenPropGroups(api)
     if (!api.tokenVars) {
         api.tokenVars = tokenVars
     }
@@ -101,8 +99,7 @@ export const onBrowserObjectStart: Plugin<'onBrowserObjectStart'> = (api, { inpu
                 seen.add(group)
                 groupCandidates.push(group)
             }
-            for (const group of getTokenGroupsForProp(prop)) addCandidate(group)
-            for (const group of getTokenGroupsForProp(dashProp)) addCandidate(group)
+            for (const group of getBrowserTokenGroupsForPropNames(api, prop, dashProp)) addCandidate(group)
             addCandidate(prop)
             addCandidate(dashProp)
             const groupName = groupCandidates.find(group => tokenPaths.has(`${group}.${rawTokenKey}`))

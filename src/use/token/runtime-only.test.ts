@@ -1,11 +1,71 @@
-import { beforeEach, describe, expect } from 'vitest'
+import { beforeEach, describe, expect, vi } from 'vitest'
 
-import { create, resolveRuntimeToken, tokenPaths } from '@/use/token/runtime-only'
+import { create, resolveRuntimeToken, tokenPaths, onInit } from '@/use/token/runtime-only'
 import { RuntimeCSS } from '@/strategy/runtime-only/css'
+import { getTokenPropGroups, propMap, setTokenPropGroups } from './propMap'
 
 describe('runtime-only tokens', () => {
+    test('actual configured runtime uses isolated indexes and rebuilds on reinit without shared scans', async ({
+        $,
+    }) => {
+        const a = await $.createBrowserApi({
+            runtime: { only: true },
+            tokenPropGroups: { a: ['font-size'] },
+            tokens: { a: { key: 1 }, b: { key: 2 } },
+        })
+        const b = await $.createBrowserApi({
+            runtime: { only: true },
+            tokenPropGroups: { b: ['font-size'] },
+            tokens: { a: { key: 1 }, b: { key: 2 } },
+        })
+        onInit(a)
+        onInit(b)
+        const scan = vi.spyOn(propMap, 'entries')
+        try {
+            expect(resolveRuntimeToken(a, 'fontSize', 'key')?.tokenPath).toBe('a.key')
+            expect(resolveRuntimeToken(b, 'fontSize', 'key')?.tokenPath).toBe('b.key')
+            a.tokenPropGroups = { b: ['font-size'] }
+            onInit(a)
+            expect(resolveRuntimeToken(a, 'fontSize', 'key')?.tokenPath).toBe('b.key')
+            expect(resolveRuntimeToken(b, 'fontSize', 'key')?.tokenPath).toBe('b.key')
+            expect(scan).not.toHaveBeenCalled()
+        } finally {
+            scan.mockRestore()
+        }
+    })
+
     beforeEach(() => {
         tokenPaths.clear()
+    })
+
+    test('retains custom normalizer group priority, live aliases and raw fallback names', async ({ $ }) => {
+        const snapshot = getTokenPropGroups()
+        try {
+            const api = await $.createBrowserApi({
+                runtime: { only: true },
+                tokens: {
+                    first: { mapped: 1 },
+                    second: { mapped: 2 },
+                    fontSize: { raw: 3 },
+                    'alternate-size': { raw: 4, alternateOnly: 5 },
+                },
+            })
+            api.camelCaseToDash = () => 'alternate-size'
+            const aliases = new Set(['font-size'])
+            propMap.clear()
+            propMap.set('second', ['alternate-size'])
+            propMap.set('first', aliases)
+            expect(resolveRuntimeToken(api, 'fontSize', 'mapped')?.tokenPath).toBe('first.mapped')
+            aliases.clear()
+            expect(resolveRuntimeToken(api, 'fontSize', 'mapped')?.tokenPath).toBe('second.mapped')
+            propMap.clear()
+            expect(resolveRuntimeToken(api, 'fontSize', 'raw')?.tokenPath).toBe('fontSize.raw')
+            expect(resolveRuntimeToken(api, 'fontSize', 'alternateOnly')?.tokenPath).toBe(
+                'alternate-size.alternateOnly',
+            )
+        } finally {
+            setTokenPropGroups(snapshot)
+        }
     })
 
     test('resolves group token paths from $$ proxy', async ({ $ }) => {

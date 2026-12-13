@@ -1,5 +1,5 @@
 import { createTokenVars } from '@/use/token/vars.js'
-import { getTokenGroupsForProp, setTokenPropGroups } from '@/use/token/propMap'
+import { getBrowserTokenGroupsForPropNames, initBrowserTokenPropGroups } from '@/use/token/propMap'
 import { normalizeTokens } from '@/use/token/normalize'
 import type { BossBrowserApi, Plugin } from '@/types'
 
@@ -35,9 +35,7 @@ export const tokenVars = (input?: Record<string, unknown>) => {
 
 export const onInit: Plugin<'onInit'> = api => {
     currentApi = api
-    if (api.tokenPropGroups) {
-        setTokenPropGroups(api.tokenPropGroups)
-    }
+    initBrowserTokenPropGroups(api)
     if (!api.tokenVars) {
         api.tokenVars = tokenVars
     }
@@ -91,7 +89,9 @@ const getTokenState = (api: BossBrowserApi) => {
         return tokenState.get(api) as { groups: Record<string, unknown> }
     }
 
-    const tokens = normalizeTokens(mergeTokens(defaultTokens as Record<string, unknown>, api.tokens as Record<string, unknown>))
+    const tokens = normalizeTokens(
+        mergeTokens(defaultTokens as Record<string, unknown>, api.tokens as Record<string, unknown>),
+    )
 
     const state = { groups: tokens }
     tokenState.set(api, state)
@@ -149,8 +149,7 @@ const getTokenPath = (api: BossBrowserApi, prop: string, value: unknown) => {
         seen.add(group)
         groupCandidates.push(group)
     }
-    for (const group of getTokenGroupsForProp(prop)) addCandidate(group)
-    for (const group of getTokenGroupsForProp(dashProp)) addCandidate(group)
+    for (const group of getBrowserTokenGroupsForPropNames(api, prop, dashProp)) addCandidate(group)
     addCandidate(prop)
     addCandidate(dashProp)
 

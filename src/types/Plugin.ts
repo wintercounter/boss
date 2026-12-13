@@ -219,13 +219,18 @@ export interface BossApiBase extends Omit<UserConfig, 'css' | 'plugins' | 'frame
     emitAllTokens?: boolean
     runtimeApi?: BossRuntimeAdapter
     tokenVars?: (tokens?: Record<string, unknown>) => Record<string, string | number>
+    /** Serialized browser aliases indexed per API during token onInit. Reinitialize after changes. */
     tokenPropGroups?: Record<string, string[]>
     propTreeToObject: (tree: BossPropTree) => Record<string, unknown>
     propTreeToArray: (tree: BossProp[]) => unknown[]
     propTreeToValue: (tree: BossPropTree | BossProp[] | BossProp | unknown) => unknown
     walkPropTree: (tree: BossPropTree, callback: (name: string, prop: BossProp) => void) => void
     objectToPropTree: (obj: Record<string, unknown>, output?: BossPropTree) => BossPropTree
-    mapPropTree: (tree: BossPropTree, callback: (name: string, prop: BossProp, depth: number) => BossProp, depth?: number) => BossPropTree
+    mapPropTree: (
+        tree: BossPropTree,
+        callback: (name: string, prop: BossProp, depth: number) => BossProp,
+        depth?: number,
+    ) => BossPropTree
     escapeClassName: (value: string) => string
     contextToCSSVariable: (name: string, value: unknown, contexts: string[], selectorPrefix?: string) => string
     contextToClassName: (

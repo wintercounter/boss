@@ -59,6 +59,11 @@ Boss injects `@import` rules pointing at jsDelivr:
 @import url("https://cdn.jsdelivr.net/npm/@fontsource/inter@<version>/latin-400.css");
 ```
 
+When a static font uses more than one subset (for example `subsets: ['latin', 'latin-ext']`), Boss fetches the subset
+CSS at build time and inlines the `@font-face` rules instead. The font files still load from jsDelivr, and each rule
+gets its `unicode-range`, so the browser downloads a subset only when the page uses those characters. If the range
+metadata or subset CSS can't be fetched, Boss falls back to the `@import` rules above.
+
 ### Local (downloaded files)
 
 ```js
@@ -73,7 +78,8 @@ Boss downloads the font files into:
 .bo$$/fonts/<name>-<version>/
 ```
 
-It also caches the fetched CSS alongside those files so restarts do not trigger network requests.
+It also caches the fetched CSS and the package's `unicode.json` alongside those files so restarts do not trigger network
+requests. Caches created by older Boss versions are reused as-is; Boss only fetches the missing `unicode.json` once.
 
 ## Pinning versions
 
@@ -102,6 +108,11 @@ fonts: [
 
 If you omit these, Boss uses the defaults from the Fontsource directory for that font.
 
+Fontsource subset CSS files (such as `latin-400.css`) do not include `unicode-range`. For local delivery and inlined
+multi-subset CDN faces, Boss adds the range for each subset from that package version's `unicode.json`. Existing
+`unicode-range` declarations are kept, subsets missing from the metadata are emitted unchanged, and invalid or
+unavailable metadata leaves the CSS as Fontsource ships it.
+
 ## Variable fonts
 
 ```js
@@ -122,6 +133,9 @@ fonts: [
 ```
 
 Boss adjusts the `@font-face` declarations to reflect the provided axes.
+
+Variable fonts load the package's `index.css`, which already includes every subset with its `unicode-range`. The
+`subsets` option does not filter variable fonts.
 
 ## Tokens for font-family
 

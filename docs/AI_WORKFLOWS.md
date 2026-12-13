@@ -76,6 +76,22 @@ When changing ESLint plugin behavior:
 2. Run the ESLint API integration test (`src/eslint-plugin/eslint10.integration.test.ts`) to verify flat-config compatibility.
 3. Update user-facing docs (`docs/ESLINT_PLUGIN.md`, `website/docs/tooling/eslint.md`) when rule behavior or compatibility changes.
 
+## Work on Fontsource plugin
+
+Primary files:
+
+- `src/fontsource/server.ts`
+- `src/fontsource/test.ts`
+
+When changing font loading:
+
+1. Fontsource subset CSS (`latin-400.css`) has no `unicode-range`; ranges come from the version-specific `unicode.json`
+   and are attached at emit time, so old local caches are repaired without refetching CSS or font files.
+2. Keep metadata failures non-fatal and uncached, keep existing ranges, and keep font downloads deduped by URL.
+3. Mock `fetch` in tests (no network) and use a distinct package version per test because CSS/version/metadata caches
+   are module-level.
+4. Update `website/docs/usage/fonts.md`.
+
 ## Work on AI plugin
 
 Primary files:
@@ -120,7 +136,7 @@ the root bundles. For classifier changes, publish its prepared version first fro
 Publishing only the root package cannot deliver a classifier change. Run package dry runs with `--ignore-scripts` when
 inspecting artifacts without executing lifecycle hooks.
 
-Boss 0.0.30 pins `@boss-css/is-css-prop@1.0.3`. The classifier's Node and default exports use a
+Boss 0.0.30 and 0.0.31 pin `@boss-css/is-css-prop@1.0.3`. The classifier's Node and default exports use a
 generated set of CSS property accessors. The browser export checks an element's native style
 object. Both reserve WebKit-prefixed names. Never import the set from the browser entry.
 JSDOM 31.2.0 is a development dependency of the classifier. Keep it aligned with the root lock.
@@ -146,7 +162,7 @@ the generated file and has no runtime dependencies. Verify both the browser and 
 exports in a consumer with dev dependencies omitted. For local Boss tests install the root tarball
 with an override for the classifier tarball. Verify optional selector values, animated fallbacks and
 named containers with generated CSS before hydration and with runtime CSS after hydration.
-The publisher should wait for classifier 1.0.3 to be available before releasing Boss 0.0.30.
+Classifier 1.0.3 is available and is the required dependency of released Boss 0.0.30 and 0.0.31.
 
 For native attribute changes, verify the generated `index.d.ts` in a consumer, not only helper types in source. Cover
 intrinsic tags, both polymorphic forms, required custom-component props and invalid attributes. Test SSR/hydration with
@@ -154,6 +170,15 @@ native image dimensions independent of computed CSS, native `translate`, dialog 
 precedence. Check SVG path commands separately from CSS path values, and verify text and tspan positions after
 hydration and updates. Compiled dynamic path data defers routing to the runtime. Cover `compile.spread: true` with an explicit top-level dynamic `attrs` bag; ordinary opaque spreads retain the
 existing DOM-ready contract and must not hide a bag. Runtime paths process the merged JSX props normally. Browser checks must use an explicitly headless launch when required by the consuming repository.
+
+## Checkpoint matching published source
+
+After the maintainer publishes, verify the public npm metadata and tarball integrity,
+then compare the shipped modules with the prepared source build. Source commits do
+not authorize another publication, tags or deployment. When the user requests a
+source-only main checkpoint without workflow execution, use `[skip ci]`; inspect
+all workflow event triggers first and never dispatch a workflow manually.
+Preserve unrelated generated outputs and user edits outside the checkpoint.
 
 ## Documentation placement guide
 
