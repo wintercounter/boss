@@ -30,3 +30,6 @@ document globals, and insert the returned CSS before first paint with the normal
 CSP policy. The browser export rejects this server-only API without adding Node
 dependencies to ordinary browser runtime imports. Existing configurations remain
 supported. See [runtime CSS during SSR](/docs/recipes/ssr).
+
+Declare PostCSS in runtime dependencies so the exported PostCSS integration does
+not depend on development dependencies or incidental package-manager hoisting.

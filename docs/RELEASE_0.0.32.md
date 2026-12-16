@@ -35,12 +35,26 @@ changelog entries are in:
 - `website/blog/2026-12-14-boss-css-0-0-32.md`
 - `website/changelog/2026-12-14-hydration-style-keys.md`
 
+## Packaging follow-up
+
+Declare `postcss` as a runtime dependency because the exported PostCSS entry's
+runtime graph imports it. Promote PostCSS and its `nanoid` child in the lockfile
+so production-only installations retain them. A strict isolated dependency
+forest exposed the missing declaration; a fresh Bun install could mask it by
+hoisting PostCSS from another dependency. No application workaround is required.
+
+The earlier `abb717e114b6` candidate is superseded. The corrected archive below
+passes the consuming application's fresh Bun install and clean Vite production
+build with Boss loaded from this exact archive. Only its separately authorized
+Gridla development link remains in that disposable consumer; Boss is not linked.
+The built application's public profile route returns HTTP 200.
+
 ## Verification
 
 Using Node 26.15.0 from `.nvmrc`, with builds isolated from linked development
 consumers:
 
-- All **770 tests** pass across **55 files**, including SSR and generated AI
+- All **771 tests** pass across **56 files**, including SSR and generated AI
   guidance checks.
 - Core, devtools and website builds pass. Existing Rspack performance-size and
   Browserslist age warnings do not prevent those builds.
@@ -53,6 +67,10 @@ consumers:
   Public TypeScript imports compile; ordinary browser runtime bundling contains
   no Node/async-hooks dependency, and importing the SSR API for a browser is
   rejected.
+- A dependency-graph regression checks that the exported PostCSS runtime graph
+  declares its externals and that production lock entries retain PostCSS/nanoid.
+  An AST audit of 276 shipped core modules found no other missing mandatory
+  tooling dependency; selected framework adapters still require their framework.
 - No environment files, private keys or unrelated generated devtools type
   catalog are shipped. Existing dirty source was included in the release scope;
   the unrelated generated catalog remains excluded and retains its original
@@ -60,11 +78,15 @@ consumers:
 
 ## Verified archive
 
-The refreshed verified tarball, including SSR, is:
+The refreshed verified tarball, including SSR and the declared PostCSS runtime dependency, is:
 
 `/tmp/prups-release-artifacts/boss-css-0.0.32.tgz`
 
-SHA-256: `abb717e114b6a8691aab7ce51acb6ac699c726a4b2f970cb70f58777a1c704dc`.
+SHA-256: `6340615d5228f8ff080f82495c6afdd0b4cf8f4836dfb484b7723ccab8141c91`.
+
+The superseded SSR candidate was retained as
+`/tmp/prups-release-artifacts/boss-css-0.0.32-before-postcss-abb717e114b6.tgz`.
+Do not publish that archive.
 
 The older pre-SSR candidate was retained separately as
 `/tmp/prups-release-artifacts/boss-css-0.0.32-before-ssr-c4919b944d44.tgz`.
