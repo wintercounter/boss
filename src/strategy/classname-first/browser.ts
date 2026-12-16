@@ -86,7 +86,14 @@ export const onBrowserObjectStart: Plugin<'onBrowserObjectStart'> = (api, { inpu
 
         if (!isDynamicFn) continue
 
-        const cssVarName = api.contextToCSSVariable(prop, null, contexts, api.selectorPrefix)
+        // Server markup is CSS text; client keys reach setProperty raw.
+        const cssVarName = api.contextToCSSVariable(
+            prop,
+            null,
+            contexts,
+            api.selectorPrefix,
+            typeof document === 'undefined',
+        )
         outputRecord.style ??= {}
         outputRecord.style[cssVarName] = api.dictionary.toValue(resolveDynamicValue(resolvedTokenValue as TokenFn), prop)
     }

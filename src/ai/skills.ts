@@ -76,7 +76,7 @@ Pick the rendering strategy that matches your app needs.
 # Guidance
 - inline-first: safest default; good for mixed dynamic/static props.
 - classname-first: smallest runtime styles; use function values for dynamics and return $$.token.* for dynamic tokens.
-- runtime-only: client-only CSS injection; reset/fontsource/token/$$.css output is controlled by runtime.globals.
+- runtime-only: browser CSS injection with optional server-only boss-css/ssr collection; reset/fontsource/token/$$.css output is controlled by runtime.globals.
 
 # References
 See .bo$$/LLMS.md for the active runtime strategy.
@@ -276,14 +276,16 @@ See .bo$$/LLMS.md for compile settings and strategy.
     {
         name: 'boss-css-runtime-only',
         description:
-            'Runtime-only strategy guidance. Use when enabling runtime.only or troubleshooting client-only CSS injection.',
+            'Runtime-only strategy guidance. Use when enabling runtime.only or troubleshooting browser injection or optional SSR collection.',
         license: baseLicense,
         metadata: baseMetadata,
         body: `# Goal
 Use runtime-only mode safely.
 
 # Guidance
-- runtime.only: true disables server CSS output.
+- runtime.only: true skips generated component CSS; use boss-css/ssr when server-rendered runtime rules are needed.
+- withBossSSR awaits a complete render and returns { result, css }; import it only from a server entry.
+- Load generated globals before first paint or pass document-owned globals for each request; earlier module imports are not replayed.
 - runtime.globals controls reset/fontsource/token/$$.css output in runtime-only:
   - inline injects globals at runtime.
   - file emits styles.css even in runtime-only.
@@ -292,6 +294,29 @@ Use runtime-only mode safely.
 
 # References
 See .bo$$/LLMS.md for runtime settings and outputs.
+`,
+    },
+    {
+        name: 'boss-css-ssr',
+        description:
+            'Collecting runtime CSS for server rendering. Use when integrating SSR, async rendering, Suspense or request-scoped styles.',
+        license: baseLicense,
+        metadata: baseMetadata,
+        body: `# Goal
+Collect runtime CSS before first paint without sharing rules across requests.
+
+# Guidance
+- Import withBossSSR from boss-css/ssr only in a supporting Node or Bun server entry (0.0.32+).
+- Await the entire render and Suspense/stream readiness inside the callback; await the returned { result, css }.
+- Put css in a normal head style element before first paint, preserving the CSP nonce and framework cancellation.
+- Never mark that style with browser-owned data-boss-runtime, data-boss-runtime-at or data-boss-globals attributes.
+- Keep generated global CSS loaded, or pass document-owned globals per call. Imports before the scope are not replayed.
+- Collections and duplicate checks belong to each request; no static stylesheet registry is needed.
+- Keep runtime configuration stable across concurrent requests. Collection does not isolate mutable configuration or sanitize untrusted CSS.
+- Ordinary browser imports remain separate; the SSR entry explicitly rejects browser use.
+
+# References
+https://bosscss.com/docs/recipes/ssr
 `,
     },
     {

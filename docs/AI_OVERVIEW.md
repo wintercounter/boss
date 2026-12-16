@@ -26,6 +26,7 @@ Primary source:
 - `src/strategy/`: output strategies (`inline-first`, `classname-first`, `classname-only`, `runtime`, `classic`, `runtime-only/css`).
 - `src/use/`: feature plugins (`token`).
 - `src/runtime/`: framework runtime adapters and shared runtime entry.
+- `src/ssr.ts`: optional request-scoped server CSS collection; public recipe in `website/docs/recipes/ssr.md`.
 - `src/tasks/`: programmatic tasks (`build`, `watch`, `postcss`, `compile`, `session`).
 - `src/cli/`: `boss-css` command surface.
 - `src/compile/`: SWC compile pipeline.

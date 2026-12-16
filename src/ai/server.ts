@@ -41,7 +41,7 @@ const STATIC_DOC = `### Syntax
 ### Strategies
 - inline-first: default for mixed static/dynamic props.
 - classname-first: smaller inline styles; use function values for dynamics.
-- runtime-only: client CSS injection only.
+- runtime-only: browser CSS injection; optional server-only boss-css/ssr collects rules for a complete awaited render.
  - compile pruning: keep props static when you want runtime-free output.
  - runtime.globals: inline | file | none (reset/fontsource/token/$$.css output).
 `

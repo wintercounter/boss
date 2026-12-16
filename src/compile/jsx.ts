@@ -51,6 +51,7 @@ export type TransformState = {
     preparedGlobal: Map<string, PreparedDefinition>
     preparedRuntime: Set<string>
     customCssBlocks: Array<{ start: number; end: number; cssText: string }>
+    styleVariableNames: Map<string, string>
 }
 
 type TransformContext = {
@@ -217,7 +218,7 @@ export async function transformJsxElement(
         nextAttributes.push(mergedClassName)
     }
 
-    const mergedStyle = mergeStyle(existingStyle, styleProps, tagSpan)
+    const mergedStyle = mergeStyle(existingStyle, styleProps, tagSpan, state.styleVariableNames)
     const finalStyle = tokensExpression ? appendStyle(mergedStyle, tokensExpression, tagSpan) : mergedStyle
     if (finalStyle) {
         nextAttributes.push(finalStyle)
@@ -651,6 +652,15 @@ export const isPreparedDefinitionStatic = (definition: PreparedDefinition) => {
     return isPropTreeStatic(definition.tree)
 }
 
+// React SSR serializes custom property keys as CSS source; CSSOM setters need
+// the parsed identifier instead. Only punctuated names require a computed key.
+const styleVariableName = (name: string, contexts: string[], state: TransformState) => {
+    const escaped = state.api.contextToCSSVariable(name, null, contexts, state.api.selectorPrefix)
+    const raw = state.api.contextToCSSVariable(name, null, contexts, state.api.selectorPrefix, false)
+    if (escaped !== raw) state.styleVariableNames.set(escaped, raw)
+    return escaped
+}
+
 const buildInlineFirstOutput = (tree: PropTree, tag: string, state: TransformState) => {
     const classNames = new Set<string>()
     const styleProps = new Map<string, Expression>()
@@ -683,7 +693,7 @@ const buildInlineFirstOutput = (tree: PropTree, tag: string, state: TransformSta
                     state.api.contextToClassName(selectorName, null, contexts, false, state.api.selectorPrefix),
                 )
                 styleProps.set(
-                    state.api.contextToCSSVariable(propName, null, contexts, state.api.selectorPrefix),
+                    styleVariableName(propName, contexts, state),
                     expr,
                 )
             }
@@ -743,7 +753,7 @@ const buildClassnameFirstOutput = (tree: PropTree, tag: string, state: Transform
             const expr = propToDynamicExpression(prop, propName, state)
             if (!expr) continue
 
-            styleProps.set(state.api.contextToCSSVariable(propName, null, contexts, state.api.selectorPrefix), expr)
+            styleProps.set(styleVariableName(propName, contexts, state), expr)
         }
     }
 
@@ -880,12 +890,17 @@ const mergeClassName = (
     return existing
 }
 
-const mergeStyle = (existing: JSXAttribute | null, styleProps: Map<string, Expression>, span: Span) => {
+const mergeStyle = (
+    existing: JSXAttribute | null,
+    styleProps: Map<string, Expression>,
+    span: Span,
+    variableNames: Map<string, string>,
+) => {
     if (!styleProps.size && !existing) return null
     if (!styleProps.size) return existing
     const safeSpan = ensureSpan(span)
 
-    const styleObject = toStyleObject(styleProps, safeSpan)
+    const styleObject = toStyleObject(styleProps, safeSpan, variableNames)
 
     if (!existing) {
         return createJsxAttribute(
@@ -959,14 +974,42 @@ const createObjectAssignExpression = (base: Expression, extra: Expression, span:
     } as CallExpression
 }
 
-const toStyleObject = (styleProps: Map<string, Expression>, span: Span): ObjectExpression => {
+const toStyleObject = (
+    styleProps: Map<string, Expression>,
+    span: Span,
+    variableNames?: ReadonlyMap<string, string>,
+): ObjectExpression => {
     const safeSpan = ensureSpan(span)
     return {
         type: 'ObjectExpression',
         span: safeSpan,
         properties: Array.from(styleProps.entries()).map(([key, value]) => {
             const isIdentifier = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) && !key.includes('-')
-            const propKey = isIdentifier
+            const rawName = variableNames?.get(key)
+            const propKey = rawName !== undefined
+                ? {
+                      type: 'Computed' as const,
+                      span: safeSpan,
+                      expression: {
+                          type: 'ConditionalExpression' as const,
+                          span: safeSpan,
+                          test: {
+                              type: 'BinaryExpression' as const,
+                              span: safeSpan,
+                              operator: '===' as const,
+                              left: {
+                                  type: 'UnaryExpression' as const,
+                                  span: safeSpan,
+                                  operator: 'typeof' as const,
+                                  argument: { type: 'Identifier' as const, value: 'document', optional: false, span: safeSpan },
+                              },
+                              right: { type: 'StringLiteral' as const, value: 'undefined', span: safeSpan },
+                          },
+                          consequent: { type: 'StringLiteral' as const, value: key, span: safeSpan },
+                          alternate: { type: 'StringLiteral' as const, value: rawName, span: safeSpan },
+                      },
+                  }
+                : isIdentifier
                 ? ({ type: 'Identifier', value: key, optional: false, span: safeSpan } as const)
                 : ({ type: 'StringLiteral', value: key, span: safeSpan } as const)
             return {

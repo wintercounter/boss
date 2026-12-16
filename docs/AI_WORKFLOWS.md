@@ -180,6 +180,24 @@ source-only main checkpoint without workflow execution, use `[skip ci]`; inspect
 all workflow event triggers first and never dispatch a workflow manually.
 Preserve unrelated generated outputs and user edits outside the checkpoint.
 
+## SSR collector changes and release checks
+
+The optional `boss-css/ssr` entry starts in 0.0.32. Keep its Node async-context
+implementation separate from ordinary browser imports and retain the explicit
+browser rejection export. Test the public ESM and CJS entries from a packed
+consumer, including actual React output, concurrent/nested calls, Suspense,
+repeated requests, inactive root bookkeeping, globals and CSS raw-text safety.
+Await the complete render inside collection; no framework adapter belongs in the
+library. Keep request cancellation in the consumer.
+
+For release readiness, run the focused SSR/runtime tests and the complete suite,
+build core and devtools, then inspect an `--ignore-scripts` package dry-run and
+actual archive. Verify all export/type targets, browser isolation and generated
+AI guidance in the archive. Never use `pub`, `prepublishOnly` or publication as a
+way to inspect a candidate. A release archive prepared before a feature was added
+is stale: retain it separately, rebuild the candidate and record the new digest.
+Package publication, tags and release workflows remain maintainer operations.
+
 ## Documentation placement guide
 
 Use the right doc to avoid fragmentation:

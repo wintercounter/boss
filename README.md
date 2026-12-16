@@ -32,6 +32,7 @@
 - [How It Works](#how-it-works)
 - [Strategy Modes](#strategy-modes)
 - [Compile](#compile)
+- [Server-rendered Runtime CSS](#server-rendered-runtime-css)
 - [CSS Boundaries](#css-boundaries)
 - [AI Ready](#ai-ready)
 - [Plugin Surface](#plugin-surface)
@@ -1130,6 +1131,35 @@ CSS:
 
 </details>
 
+## Server-rendered Runtime CSS
+
+Starting with 0.0.32, the optional server-only `boss-css/ssr` entry collects runtime
+rules for a complete render, including hybrid and `runtime.only` configurations:
+
+```tsx
+import { withBossSSR } from 'boss-css/ssr'
+import { renderToReadableStream } from 'react-dom/server'
+
+const { result: html, css } = await withBossSSR(async () => {
+    const stream = await renderToReadableStream(<App />)
+    await stream.allReady
+    return new Response(stream).text()
+})
+```
+
+Include `css` in a normal style element in the document head before content can
+paint, preserving your CSP nonce. Await all streamed/Suspense work inside the
+callback. Each call owns its collection and duplicate checks; overlapping requests
+do not share CSS. Existing generated stylesheets remain useful. Keep globals in
+the generated file or supply the document's own CSS with `{ globals }` on each
+call; imports completed before a request are not replayed automatically.
+
+Node or Bun provides the required async context. Browser imports reject this
+server-only entry; ordinary Boss browser imports do not acquire Node dependencies.
+The helper returns data and does not transform HTML or replace framework request
+cancellation. See the [SSR recipe](https://bosscss.com/docs/recipes/ssr) for stream
+integration, ordering, globals and trust boundaries.
+
 ## CSS Boundaries
 
 Boss can split CSS output by folder boundaries instead of pushing everything into a single stylesheet.
@@ -1264,6 +1294,7 @@ Useful entry points:
 - Prepared components: https://bosscss.com/docs/usage/prepared-components
 - Composition and variants: https://bosscss.com/docs/recipes/composition-and-variants
 - Runtime-only mode: https://bosscss.com/docs/recipes/runtime-only
+- SSR runtime collection: https://bosscss.com/docs/recipes/ssr
 - Custom plugins: https://bosscss.com/docs/recipes/custom-plugin
 
 ## Status

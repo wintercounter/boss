@@ -2,7 +2,8 @@
 title: Collecting runtime CSS during SSR
 ---
 
-Boss can optionally collect runtime-generated rules while rendering on the server.
+Available from Boss CSS 0.0.32. Boss can optionally collect runtime-generated
+rules while rendering on the server.
 This covers conditional rules that were not present in build output, and full
 `runtime.only` configurations. Existing generated stylesheets remain useful; no
 registry or comparison against static CSS is required.
@@ -23,7 +24,8 @@ const { result: html, css } = await withBossSSR(async () => {
 The return type is `{ result: T, css: string }`. Synchronous callbacks also work;
 `withBossSSR` always returns a Promise. The API uses `AsyncLocalStorage` from
 `node:async_hooks` and requires a supporting server runtime such as Node or Bun.
-The `boss-css/ssr` package entry is unavailable to browser bundlers. Normal
+The `boss-css/ssr` browser target deliberately has no collector export and
+rejects loading the server-only entry. Normal
 browser runtime imports do not import `async_hooks` or allocate request state.
 
 Await the entire render, including Suspense, **inside** the callback. Returning

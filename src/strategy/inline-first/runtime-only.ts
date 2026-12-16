@@ -19,6 +19,11 @@ const resolveRuntimeValue = (value: unknown): unknown => {
 
 type RuntimeOutput = Record<string, unknown> & { style?: Record<string, unknown> }
 
+// Rules are CSS text and always escaped. Server markup is CSS text too;
+// client keys reach setProperty raw.
+const styleVariable = (api: BossBrowserApi, name: string, contexts: string[]) =>
+    api.contextToCSSVariable(name, null, contexts, api.selectorPrefix, typeof document === 'undefined')
+
 const buildAutoKeyframesName = (api: BossBrowserApi, contexts: string[]) => {
     const signature = `${api.selectorPrefix ?? ''}|${contexts.join('|')}`
     return `kf-${hash(signature)}`
@@ -63,7 +68,7 @@ const handleKeyframes = (
             if (token) resolved = token.value
 
             const cssVarName = api.contextToCSSVariable(propName, null, stepContexts, api.selectorPrefix)
-            output.style[cssVarName] = api.dictionary.toValue(resolved, propName)
+            output.style[styleVariable(api, propName, stepContexts)] = api.dictionary.toValue(resolved, propName)
 
             const className = api.contextToClassName(propName, null, stepContexts, false, api.selectorPrefix)
             const cssClassName = api.contextToClassName(propName, null, stepContexts, true, api.selectorPrefix)
@@ -163,11 +168,11 @@ export const onBrowserObjectStart: Plugin<'onBrowserObjectStart'> = (api, { inpu
 
         const className = api.contextToClassName(resolvedName, null, contexts, false, api.selectorPrefix)
         const cssClassName = api.contextToClassName(resolvedName, null, contexts, true, api.selectorPrefix)
-        const cssVarName = api.contextToCSSVariable(resolvedName, null, contexts, api.selectorPrefix)
-        outputRecord.style[cssVarName] = api.dictionary.toValue(value, resolvedName)
+        outputRecord.style[styleVariable(api, resolvedName, contexts)] = api.dictionary.toValue(value, resolvedName)
         outputRecord[classNameProp] = cx(outputRecord[classNameProp] as CxValue, className) as string
 
         if (cssProp) {
+            const cssVarName = api.contextToCSSVariable(resolvedName, null, contexts, api.selectorPrefix)
             insertRuntimeRule(api, cssClassName, contexts, resolvedName, `var(${cssVarName})`, !animated?.has(prop))
         }
     }

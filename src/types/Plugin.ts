@@ -191,6 +191,8 @@ export type BossRuntimeAdapter = {
     getFactoryChildren?: (props: unknown, ref: unknown, restArgs: unknown[]) => unknown
     applyRef?: (props: Record<string, unknown>, ref: unknown) => void
     getDev?: (ref: unknown, restArgs: unknown[]) => unknown
+    /** Hook called on every host element render with the resolved style; absent when not needed. */
+    useStyle?: (style: unknown) => unknown
 }
 
 export type BossApiConfig = UserConfig & {
@@ -232,7 +234,14 @@ export interface BossApiBase extends Omit<UserConfig, 'css' | 'plugins' | 'frame
         depth?: number,
     ) => BossPropTree
     escapeClassName: (value: string) => string
-    contextToCSSVariable: (name: string, value: unknown, contexts: string[], selectorPrefix?: string) => string
+    /** Escaped for CSS text by default. Pass `escape: false` for a raw DOM style key. */
+    contextToCSSVariable: (
+        name: string,
+        value: unknown,
+        contexts: string[],
+        selectorPrefix?: string,
+        escape?: boolean,
+    ) => string
     contextToClassName: (
         name: string,
         value: unknown,

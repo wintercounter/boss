@@ -28,6 +28,21 @@ npx boss-css compile
 - If you use a custom config directory, the default `compile.tempOutDir` follows it (`<configDir>/compiled`).
 - Compile reads your existing strategy config. It does not replace the strategy selection in `.bo$$/config.js`.
 
+## Custom property keys and hydration
+
+Compiled styles keep readable custom property names. When a name contains punctuation,
+the generated style object uses a computed key: server rendering (no `document`)
+uses the CSS-escaped spelling, and browsers use the raw identifier required by CSSOM.
+Names that need no escaping remain ordinary literal keys. This adds no Boss runtime
+import, subscription or hydration hook to compiled components.
+
+Compile targets production builds; its temporary output is for source inspection.
+React development hydration can warn when it compares escaped SSR keys with raw browser
+keys for punctuated names. Use the normal Boss React runtime for development hydration
+checks; compiled output intentionally does not retain that runtime just to normalize
+development diagnostics. Production hydration and subsequent CSSOM updates use the
+appropriate spelling. This environment check does not change authored style values.
+
 ## Configuration
 
 Boss config is loaded from `.bo$$/config.js` plus any `bo$$` key in `package.json`.

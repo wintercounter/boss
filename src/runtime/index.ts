@@ -39,6 +39,12 @@ function createComponent(tag: string) {
         const input = props ?? {}
         const children = input.children ?? runtimeChildren
         const { children: _ignored, ...rest } = input
+        // Adapters provide this hook statically, so every render calls it.
+        const useStyle = currentApi.runtimeApi?.useStyle
+        if (useStyle) {
+            const style = useStyle(rest.style)
+            if (style !== undefined) rest.style = style
+        }
         if (children === undefined) {
             return currentApi.runtimeApi?.createElement(tag, rest)
         }
@@ -50,6 +56,26 @@ function createComponent(tag: string) {
     }
 
     registry[tag] = component
+    return component
+}
+
+// Development only: custom `as` targets receive the style hook through a stable
+// inner wrapper, so their rendered DOM hydrates like host elements. Props, including
+// React's ref and children, pass through unchanged. Production uses the target directly.
+const styledTargets = new WeakMap<object, BossRuntimeComponent>()
+function createStyledComponent(target: object) {
+    const existing = styledTargets.get(target)
+    if (existing) return existing
+
+    const component: BossRuntimeComponent = (props: Record<string, unknown>) => {
+        const runtimeApi = getApi().runtimeApi
+        const style = runtimeApi?.useStyle?.(props.style)
+        return runtimeApi?.createElement(target, style === props.style ? props : { ...props, style })
+    }
+    const name = (target as { displayName?: string; name?: string }).displayName ?? (target as { name?: string }).name
+    if (name) component.displayName = name
+
+    styledTargets.set(target, component)
     return component
 }
 
@@ -148,7 +174,9 @@ export function factory(tag?: unknown) {
             const Component =
                 asBossTag || typeof renderTarget === 'string'
                     ? createComponent(asBossTag ?? (renderTarget as string))
-                    : (renderTarget as BossRuntimeComponent)
+                    : runtimeApi?.useStyle
+                      ? createStyledComponent(renderTarget as object)
+                      : (renderTarget as BossRuntimeComponent)
             if (typeof Component === 'function' && typeof (Component as BossRuntimeComponent).__bossTag === 'string') {
                 const displayName = typeof as === 'string' ? as : typeof tag === 'string' ? tag : styleTag
                 ;(Component as BossRuntimeComponent).displayName = displayName ? '$$.' + displayName : '$$'

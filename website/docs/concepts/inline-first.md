@@ -42,6 +42,32 @@ Typical browser work:
 - attach CSS variables for nested contexts
 - evaluate browser-evaluated values such as function props when present
 
+### Context variable names
+
+Nested context variables keep readable names. Punctuation is escaped with normal CSS backslash escapes
+only where the name is CSS text: generated and runtime-injected rules (including keyframes), server-rendered
+style attributes, and string styles. Client style objects use the raw name, because the browser stores
+`style.setProperty` names literally.
+
+```tsx
+<$$ at={{ 'mobile+': { color: tone } }} />
+// CSS:            .at\:mobile\+\:color { color: var(--at-mobile\+-color) }
+// Server markup:  style="--at-mobile\+-color:red"
+// Client style:   { '--at-mobile+-color': 'red' }
+```
+
+With React, development hydration briefly renders the escaped spelling so React's style comparison matches
+the server markup, then rerenders with raw keys. Production uses raw keys on the client from the first render.
+
+This covers `$$` host elements and custom `as` components (for example `as={ButtonPrimitive}`): in development a
+custom target renders inside a small, stable wrapper that applies the same step and forwards every prop,
+including `ref` and `children`. Production renders the custom target directly. A name escaped this way is not
+escaped again when the custom component forwards its style into another `$$` element.
+
+Limits: spreading `$$.style()` or `$$.$()` output onto a plain element can show a development hydration warning
+for punctuated names. React Server Components render the
+escaped spelling only, so a client update of such an element keeps the server value.
+
 ## 6) Constraints / caveats
 
 - Nested contexts still need CSS output, so this is not “inline only”.

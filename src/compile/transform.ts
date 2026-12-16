@@ -106,6 +106,7 @@ export async function transformSource(source: string, options: TransformOptions)
         preparedGlobal: options.preparedGlobal ?? new Map(),
         preparedRuntime: options.preparedRuntime ?? new Set(),
         customCssBlocks: [],
+        styleVariableNames: new Map(),
     }
 
     const transformed = await transformProgram(parsed as Program, state)

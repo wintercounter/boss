@@ -129,6 +129,7 @@ const sidebars = {
         'recipes/token-theming',
         'recipes/prepared-components',
         'recipes/runtime-only',
+        'recipes/ssr',
         'recipes/classname-only',
         'recipes/css-boundaries-layout',
         'recipes/bosswind-migration',

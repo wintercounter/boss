@@ -272,3 +272,30 @@ describe('Prups nested query runtime regression', () => {
         })
     }
 })
+
+describe('Readable context variables in runtime-only CSS', () => {
+    afterEach(() => vi.unstubAllGlobals())
+
+    test('client style keys stay raw while rules and keyframes reference escaped names', async ({ $ }) => {
+        const { document, baseRules, atRules } = createDocumentStub()
+        vi.stubGlobal('document', document)
+        vi.resetModules()
+        const runtime = await import('@/strategy/runtime/runtime-only')
+        const jsx = await import('@/parser/jsx/browser')
+        const api = await $.createBrowserApi({ plugins: [jsx, $.prop.atRuntimeOnly, runtime] })
+        const output: { style?: Record<string, unknown> } = {}
+        api.trigger('onBrowserObjectStart', {
+            input: { at: { 'mobile+': { color: 'red', keyframes_pulse: { from: { opacity: 0 } } } } },
+            tag: 'div',
+            output,
+        })
+        expect(output.style).toMatchObject({
+            '--at-mobile+-color': 'red',
+            '--at-mobile+-keyframes_pulse-from-opacity': 0,
+        })
+        const rules = [...baseRules, ...atRules].join('\n')
+        expect(rules).toContain('var(--at-mobile\\+-color)')
+        expect(rules).toContain('var(--at-mobile\\+-keyframes_pulse-from-opacity)')
+        expect(rules).not.toContain('var(--at-mobile+')
+    })
+})

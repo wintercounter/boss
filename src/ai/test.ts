@@ -130,6 +130,12 @@ describe('ai plugin', () => {
         expect(content).toContain('name: boss-css-authoring')
         expect(content).toContain('description:')
         expect(content).toContain('metadata:')
+        const ssr = await waitForFile(path.join(baseDir, '.bo$$', 'skills', 'boss-css-ssr', 'SKILL.md'))
+        expect(ssr).toContain('withBossSSR')
+        expect(ssr).toContain('Await the entire render')
+        expect(ssr).toContain('Imports before the scope are not replayed')
+        expect(await waitForFile(path.join(baseDir, '.bo$$', 'skills', 'index.json'))).toContain('boss-css-ssr')
+        expect(await waitForFile(path.join(baseDir, '.bo$$', 'LLMS.md'))).toContain('optional server-only boss-css/ssr')
         await fs.rm(baseDir, { recursive: true, force: true })
     })
 

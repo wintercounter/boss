@@ -121,8 +121,41 @@ Location: `src/strategy/`.
 - `runtime`: runtime-only/hybrid entry that selects runtime behavior and client CSS injection.
 - `classic/runtime-only`: supporting runtime-only variants.
 
+Context CSS variables (`src/api/names.ts`):
+- `contextToCSSVariable(name, value, contexts, prefix, escape = true)` returns the CSS-escaped name for CSS text.
+  Pass `escape: false` for a raw DOM style key; `escapeCSSVariable(raw)` escapes once (`CSS.escape`).
+- Browser style producers (`inline-first`, `classname-first`, `inline-first/runtime-only`) write escaped keys when
+  `document` is absent (server markup is CSS text) and raw keys in the browser (`setProperty` is literal).
+  Rules and keyframes always reference the escaped name. Stencil `styleToString` escapes browser keys.
+- React development hydration: `src/runtime/react.ts` exports `useStyle` (development only, absent in the
+  `react-server` build). The host wrapper in `src/runtime/index.ts` calls it every render; while hydrating it
+  returns escaped keys, then React rerenders with raw keys. Other adapters do not export it.
+  When `useStyle` exists, `factory` renders non-host `as` targets through `createStyledComponent`, a WeakMap-cached
+  wrapper per target that calls the hook and forwards all props (React 19 `ref`, `children`). Without the hook
+  (production, other adapters) the target is used directly. Hook-escaped names map to themselves in a dev-only
+  cache, so a custom component forwarding style into a nested `$$` element does not double-escape.
+
 Client CSS injection engine:
 - `src/strategy/runtime-only/css.ts`
+
+Optional SSR collection (`boss-css/ssr`, available from 0.0.32):
+- `src/ssr.ts` installs a server sink and uses `AsyncLocalStorage` to own each
+  `withBossSSR(render, { globals? })` call. Await the complete render, including
+  Suspense/stream readiness, inside the callback; the Promise returns `{ result, css }`.
+- `src/strategy/runtime-only/ssr-bridge.ts` has no platform imports. The runtime CSS
+  writer sends no-DOM rules to that optional sink before browser dedupe. An inactive
+  scope allocates no collection, and legacy root bookkeeping remains intact.
+- A request dedupes the same runtime keys as the browser. Shared pure ordering in
+  `src/strategy/runtime-only/order.ts` keeps base/conditional cascades consistent.
+  No static CSS registry or cross-request tenant CSS payload is retained.
+- Runtime globals imported inside a scope are captured. Earlier imports are not
+  replayed: load the generated globals file or pass document-owned `globals` per call.
+- The consumer inserts CSS into a normal head style element before first paint,
+  retaining CSP handling and framework cancellation. Do not reuse browser-owned
+  `data-boss-runtime`, `data-boss-runtime-at` or `data-boss-globals` markers.
+- The browser export resolves to an explicit rejection stub with no collector export;
+  ordinary browser runtime graphs contain no Node async-context dependency. The helper
+  does not transform HTML or sanitize arbitrary CSS. See `website/docs/recipes/ssr.md`.
 
 ## 7. AI plugin architecture
 

@@ -1,7 +1,7 @@
 import { expect } from 'vitest'
 import { extractCode } from './extractCode'
 import { extractPropTrees } from './extractProps'
-import { contextToCSSVariable } from '@/api/names'
+import { contextToCSSVariable, escapeCSSVariable } from '@/api/names'
 
 test('Prups: nested render JSX stays inside its owning opening element', async () => {
     const opening = '<$$ as={Button} render={<Button size={size} variant={variant} />} padding={8} />'
@@ -31,9 +31,13 @@ test('Prups: grouped numeric unitless tokens keep their CSS property units', asy
     expect(api.css.text).toContain('--lineHeight-normal: 1.5;')
 })
 
-test('Prups: context variables use names shared by CSSOM and CSS source', () => {
-    const name = contextToCSSVariable('padding', null, ['at', '@container (max-width: 480px)'])
-    expect(name).toMatch(/^--[a-zA-Z0-9_-]+$/)
+test('Prups: context variables are escaped in CSS text and raw for DOM style keys', () => {
+    const contexts = ['at', '@container (max-width: 480px)']
+    expect(contextToCSSVariable('padding', null, contexts)).toBe('--at-\\@container-\\(max-width\\:-480px\\)-padding')
+    expect(contextToCSSVariable('padding', null, contexts, '', false)).toBe('--at-@container-(max-width:-480px)-padding')
+    expect(contextToCSSVariable('padding', null, ['[&>div]'], 'x-', false)).toBe('--x-[&>div]-padding')
+    // Escaping happens once; a literal backslash stays a literal backslash.
+    expect(escapeCSSVariable('--a\\:b')).toBe('--a\\\\\\:b')
 })
 
 test('Prups: media and supports contexts nest without losing either condition', async ({ $ }) => {

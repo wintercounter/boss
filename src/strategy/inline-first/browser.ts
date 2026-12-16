@@ -47,7 +47,14 @@ export const onBrowserObjectStart: Plugin<'onBrowserObjectStart'> = (api, { inpu
             outputRecord.style[resolvedName] = api.dictionary.toValue(value, resolvedName)
         } else {
             const className = api.contextToClassName(resolvedName, null, contexts, false, api.selectorPrefix)
-            const cssVarName = api.contextToCSSVariable(resolvedName, null, contexts, api.selectorPrefix)
+            // Server markup is CSS text; client keys reach setProperty raw.
+            const cssVarName = api.contextToCSSVariable(
+                resolvedName,
+                null,
+                contexts,
+                api.selectorPrefix,
+                typeof document === 'undefined',
+            )
             outputRecord.style[cssVarName] = api.dictionary.toValue(value, resolvedName)
             outputRecord[classNameProp] = cx(outputRecord[classNameProp] as CxValue, className) as string
         }

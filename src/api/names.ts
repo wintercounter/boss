@@ -20,14 +20,16 @@ export const contextToCSSVariable = (
     value: unknown,
     contexts: string[],
     prefix = '',
+    escape = true,
 ) => {
-    return camelCaseToDash(escapeCSSVariable(`--${prefix}${[...contexts, name].join('-')}`))
+    const variable = camelCaseToDash(`--${prefix}${[...contexts, name].join('-')}`.replace(/ /g, '-'))
+    return escape ? escapeCSSVariable(variable) : variable
 }
 
-export const escapeCSSVariable = (css: string) => {
-    // CSSOM custom property keys must equal the identifiers parsed from source CSS.
-    // Encode punctuation instead of keeping CSS escapes literally in DOM property names.
-    return css.replace(/ /g, '-').replace(/([^a-z0-9-_])/gi, char => `_x${char.codePointAt(0)!.toString(16)}_`)
+// CSS text needs escaped identifiers. DOM style keys stay raw: setProperty
+// stores names literally, while CSS parsing unescapes them. Escape a raw name once.
+export const escapeCSSVariable = (name: string) => {
+    return CSS.escape(name)
 }
 
 export const escapeClassName = (css: string) => {
