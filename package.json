@@ -11,6 +11,11 @@
             "import": "./dist/index.mjs",
             "require": "./dist/index.cjs"
         },
+        "./ssr": {
+            "browser": "./dist/ssr.browser.mjs",
+            "import": "./dist/ssr.mjs",
+            "require": "./dist/ssr.cjs"
+        },
         "./api/browser": {
             "import": "./dist/api/browser.mjs",
             "require": "./dist/api/browser.cjs"

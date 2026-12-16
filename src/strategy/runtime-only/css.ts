@@ -1,4 +1,6 @@
 import type { BossBrowserApi, Plugin } from '@/types'
+import { compareAtRuleOrder, getAtRuleOrder } from './order'
+import { collectServerCSS } from './ssr-bridge'
 let baseStyleElement: HTMLStyleElement | null = null
 let baseSheet: CSSStyleSheet | null = null
 let atStyleElement: HTMLStyleElement | null = null
@@ -26,9 +28,13 @@ const ensureBaseSheet = () => {
 }
 
 export const applyGlobals = (payload?: { cssText?: string } | string | null) => {
-    if (!payload || !canUseDom()) return
+    if (!payload) return
     const cssText = typeof payload === 'string' ? payload : payload.cssText
     if (!cssText) return
+    if (!canUseDom()) {
+        collectServerCSS(cssText, null, true)
+        return
+    }
 
     let style = document.querySelector(`style[${GLOBAL_STYLE_ATTR}]`) as HTMLStyleElement | null
     if (!style) {
@@ -62,38 +68,12 @@ const ensureAtSheet = () => {
     return atSheet
 }
 
-const compareAtRuleOrder = (
-    a: { group: number; primary: number; secondary: number; index: number },
-    b: { group: number; primary: number; secondary: number; index: number },
-) => {
-    if (a.group !== b.group) return a.group - b.group
-    if (a.primary !== b.primary) return a.primary - b.primary
-    if (a.secondary !== b.secondary) return a.secondary - b.secondary
-    return a.index - b.index
-}
-
-const getAtRuleOrder = (query: string, index: number) => {
-    const normalized = query.trim().toLowerCase()
-    if (!normalized.startsWith('@media')) return { group: 4, primary: 0, secondary: 0, index }
-
-    const minMatch = normalized.match(/min-width\s*:\s*(\d+(?:\.\d+)?)px/)
-    const maxMatch = normalized.match(/max-width\s*:\s*(\d+(?:\.\d+)?)px/)
-    const min = minMatch ? Number(minMatch[1]) : null
-    const max = maxMatch ? Number(maxMatch[1]) : null
-
-    if (min !== null && max !== null) {
-        return { group: 1, primary: min, secondary: max, index }
-    }
-    if (max !== null) {
-        return { group: 0, primary: -max, secondary: 0, index }
-    }
-    if (min !== null) {
-        return { group: 2, primary: min, secondary: 0, index }
-    }
-    return { group: 3, primary: 0, secondary: 0, index }
-}
-
 const insertRule = (rule: string, key: string = rule, query: string | null = null) => {
+    // Server collection is request-local and never enters browser dedupe state.
+    if (!canUseDom()) {
+        collectServerCSS(rule, query, false, key)
+        return
+    }
     if (inserted.has(key)) return
     inserted.add(key)
 
@@ -155,9 +135,15 @@ export class RuntimeCSS {
 
     addRoot(value?: string, _source?: string | null) {
         if (!value) return
+        if (!canUseDom()) {
+            const selector = typeof this.api.selectorScope === 'string' && this.api.selectorScope.length > 0 ? this.api.selectorScope : ':root'
+            // Preserve legacy token introspection outside collection, without
+            // retaining per-request roots on the runtime instance.
+            if (!collectServerCSS(`${selector} { ${value} }`, null)) this.root.add(value)
+            return
+        }
         if (this.root.has(value)) return
         this.root.add(value)
-        if (!canUseDom()) return
         const selector = typeof this.api.selectorScope === 'string' && this.api.selectorScope.length > 0 ? this.api.selectorScope : ':root'
         insertRule(`${selector} { ${value} }`, `root|${selector}|${value}`)
     }

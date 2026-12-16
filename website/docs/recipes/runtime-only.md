@@ -47,3 +47,10 @@ Runtime-only is the cleanest path when values must be resolved in the browser:
   - `file`: write them to `.bo$$/styles.css`
   - `none`: skip them
 - Tokens resolve in the browser from your token config.
+
+## Optional server-rendered runtime CSS
+
+For styled first paint before browser activation, use the optional server-only
+[`withBossSSR` collector](./ssr). It collects the runtime rules of an awaited
+render without requiring a static rule registry. Keep reset/token globals
+explicit or use the existing `runtime.globals: 'file'` output as described there.

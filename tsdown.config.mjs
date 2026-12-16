@@ -3,6 +3,8 @@ import { defineConfig } from 'tsdown'
 export default defineConfig({
     entry: [
         'src/index.ts',
+        'src/ssr.ts',
+        'src/ssr.browser.ts',
         'src/cli/index.ts',
         'src/api/browser.ts',
         'src/api/server.ts',
